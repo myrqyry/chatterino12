@@ -31,7 +31,7 @@ public:
     static bool isEnabled();
 
 private:
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
     void ensureInitialized();
     void sendWindowsNotification(const QString &channelName,
                                  const QString &channelTitle);

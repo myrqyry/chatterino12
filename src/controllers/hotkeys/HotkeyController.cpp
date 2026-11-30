@@ -109,7 +109,9 @@ std::vector<QShortcut *> HotkeyController::shortcutsForCategory(
     for (const auto &hotkey : this->hotkeys_)
     {
         if (hotkey->category() != category ||
-            (hosted && hotkey->action() == "quit"))
+            (hosted && (hotkey->action() == "quit" ||
+                        hotkey->action() == "popupOverlay" ||
+                        hotkey->action() == "toggleOverlayInertia")))
         {
             continue;
         }
@@ -664,7 +666,9 @@ QKeySequence HotkeyController::getDisplaySequence(
     const std::optional<std::vector<QString>> &arguments) const
 {
     if (auto *app = tryGetApp();
-        app && app->getArgs().embeddedInHost && action == "quit")
+        app && app->getArgs().embeddedInHost &&
+        (action == "quit" || action == "popupOverlay" ||
+         action == "toggleOverlayInertia"))
         return {};
     const auto &found = this->findLike(category, action, arguments);
     if (found != nullptr)

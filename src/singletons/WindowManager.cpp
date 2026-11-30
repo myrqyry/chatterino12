@@ -543,11 +543,13 @@ void WindowManager::initialize()
         this->applyWindowLayout(windowLayout);
     }
 
+#ifndef CHATTERINO_OBS_ONLY
     if (this->appArgs.isFramelessEmbed)
     {
         this->framelessEmbedWindow_.reset(new FramelessEmbedWindow);
         this->framelessEmbedWindow_->show();
     }
+#endif
 
     // No main window has been created from loading, create an empty one
     if (this->mainWindow_ == nullptr)
@@ -701,6 +703,7 @@ void WindowManager::queueSave()
     this->saveTimer->start(10s);
 }
 
+#ifndef CHATTERINO_OBS_ONLY
 void WindowManager::toggleAllOverlayInertia()
 {
     // check if any window is not inert
@@ -731,6 +734,7 @@ void WindowManager::toggleAllOverlayInertia()
         });
     }
 }
+#endif
 
 std::set<QString> WindowManager::getVisibleChannelNames() const
 {

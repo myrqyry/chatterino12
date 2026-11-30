@@ -179,7 +179,9 @@ Application::Application(Settings &_settings, const Paths &paths,
     , toasts(new Toasts)
     , imageUploader(new ImageUploader)
     , seventvAPI(new SeventvAPI)
-    , crashHandler(new CrashHandler(paths))
+#ifndef CHATTERINO_OBS_ONLY
+    , crashHandler(_args.embeddedInHost ? nullptr : new CrashHandler(paths))
+#endif
 
     , commands(new CommandController(paths))
     , notifications(new NotificationController)
@@ -210,7 +212,9 @@ Application::Application(Settings &_settings, const Paths &paths,
 #ifdef CHATTERINO_HAVE_PLUGINS
     , plugins(new PluginController(paths))
 #endif
+#ifndef CHATTERINO_OBS_ONLY
     , nmServer(_args.embeddedInHost ? nullptr : new NativeMessagingServer())
+#endif
     , updates(_updates)
 {
 }
@@ -297,10 +301,12 @@ void Application::initialize(Settings &settings, const Paths &paths)
     }
 #endif
 
+#ifndef CHATTERINO_OBS_ONLY
     if (!this->args_.embeddedInHost && !this->args_.isFramelessEmbed)
     {
         this->initNm(this->modes_, paths);
     }
+#endif
 
     this->twitch->initEventAPIs(this->bttvLiveUpdates.get(),
                                 this->seventvEventAPI.get());
@@ -392,9 +398,11 @@ Toasts *Application::getToasts()
 CrashHandler *Application::getCrashHandler()
 {
     assertInGuiThread();
-    assert(this->crashHandler);
-
+#ifdef CHATTERINO_OBS_ONLY
+    return nullptr;
+#else
     return this->crashHandler.get();
+#endif
 }
 
 CommandController *Application::getCommands()
@@ -692,7 +700,9 @@ void Application::stop()
     this->highlights.reset();
     this->notifications.reset();
     this->commands.reset();
+#ifndef CHATTERINO_OBS_ONLY
     this->crashHandler.reset();
+#endif
     this->seventvAPI.reset();
     this->imageUploader.reset();
     this->toasts.reset();
@@ -715,6 +725,7 @@ void Application::stop()
     STOPPED.store(true);
 }
 
+#ifndef CHATTERINO_OBS_ONLY
 void Application::initNm(const Modes &modes, const Paths &paths)
 {
     (void)modes;
@@ -725,6 +736,7 @@ void Application::initNm(const Modes &modes, const Paths &paths)
     this->nmServer->start();
 #endif
 }
+#endif
 
 IApplication *getApp()
 {

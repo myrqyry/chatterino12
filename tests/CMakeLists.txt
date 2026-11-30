@@ -85,6 +85,9 @@ set(test_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/lib/Snapshot.hpp
     )
 
+if(CHATTERINO_OBS_ONLY)
+    list(REMOVE_ITEM test_SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/NativeMessaging.cpp")
+endif()
 add_executable(${PROJECT_NAME} ${test_SOURCES})
 
 if(CHATTERINO_SANITIZER_SUPPORT)

@@ -152,7 +152,9 @@ public:
     void queueSave();
 
     /// Toggles the inertia in all open overlay windows
+#ifndef CHATTERINO_OBS_ONLY
     void toggleAllOverlayInertia();
+#endif
 
     std::set<QString> getVisibleChannelNames() const;
 
@@ -206,7 +208,9 @@ private:
     size_t nextPopupID = 1;
     QSet<size_t> usedPopupIDs;
 
+#ifndef CHATTERINO_OBS_ONLY
     std::unique_ptr<FramelessEmbedWindow> framelessEmbedWindow_;
+#endif
     QWidget *embeddedParent_{};
     Window *mainWindow_{};
     Window *selectedWindow_{};

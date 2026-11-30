@@ -177,7 +177,9 @@ private:
     std::unique_ptr<Toasts> toasts;
     std::unique_ptr<ImageUploader> imageUploader;
     std::unique_ptr<SeventvAPI> seventvAPI;
+#ifndef CHATTERINO_OBS_ONLY
     std::unique_ptr<CrashHandler> crashHandler;
+#endif
     std::unique_ptr<CommandController> commands;
     std::unique_ptr<NotificationController> notifications;
     std::unique_ptr<HighlightController> highlights;
@@ -268,9 +270,11 @@ public:
     KickChatServer *getKickChatServer() override;
 
 private:
+#ifndef CHATTERINO_OBS_ONLY
     void initNm(const Modes &modes, const Paths &paths);
 
     std::unique_ptr<NativeMessagingServer> nmServer;
+#endif
     Updates &updates;
 
     bool initialized{false};

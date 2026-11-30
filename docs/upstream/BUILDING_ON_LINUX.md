@@ -12,7 +12,7 @@ Use <https://github.com/Chatterino/docker/pkgs/container/chatterino2-build-ubunt
 
 Use <https://github.com/Chatterino/docker/pkgs/container/chatterino2-build-ubuntu-24.04> if you're on Ubuntu 24.04.
 
-The built binary should be exportable from the final image & able to run on your system assuming you perform a static build. See our [build.yml GitHub workflow file](.github/workflows/build.yml) for the CMake line used for Ubuntu builds.
+The built binary should be exportable from the final image & able to run on your system assuming you perform a static build. See our [build.yml GitHub workflow file](../upstream-ci/build.yml) for the CMake line used for Ubuntu builds.
 
 ### Debian 13 (trixie) or later
 

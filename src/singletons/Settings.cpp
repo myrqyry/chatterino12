@@ -1155,7 +1155,7 @@ Settings::Settings(const Modes &modes, const Args &args,
 
     instance_ = this;
 
-#ifdef USEWINSDK
+#if defined(USEWINSDK) && !defined(CHATTERINO_OBS_ONLY)
     if (!args.embeddedInHost)
     {
         this->autorun = isRegisteredForStartup();

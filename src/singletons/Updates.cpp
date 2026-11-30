@@ -115,6 +115,7 @@ bool Updates::isDowngradeOf(const QString &online, const QString &current)
 
 void Updates::deleteOldFiles()
 {
+#ifndef CHATTERINO_OBS_ONLY
     if (this->modes.embeddedInHost)
     {
         return;
@@ -135,6 +136,7 @@ void Updates::deleteOldFiles()
             }
         }
     });
+#endif
 }
 
 const QString &Updates::getCurrentVersion() const
@@ -149,6 +151,7 @@ const QString &Updates::getOnlineVersion() const
 
 void Updates::installUpdates()
 {
+#ifndef CHATTERINO_OBS_ONLY
     if (this->modes.embeddedInHost)
     {
         return;
@@ -346,6 +349,7 @@ void Updates::installUpdates()
             .execute();
         this->setStatus_(Downloading);
     }
+#endif
 #endif
 }
 

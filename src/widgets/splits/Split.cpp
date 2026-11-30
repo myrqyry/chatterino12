@@ -6,6 +6,7 @@
 #include <QStringBuilder>
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
@@ -557,6 +558,7 @@ void Split::addShortcuts()
              }
              return "";
          }},
+#ifndef CHATTERINO_OBS_ONLY
         {"popupOverlay",
          [this](const auto &) -> QString {
              this->showOverlayWindow();
@@ -598,6 +600,7 @@ void Split::addShortcuts()
              }
              return {};
          }},
+#endif
         {"setHighlightSounds",
          [this](const std::vector<QString> &arguments) -> QString {
              auto channelPtr = this->getSelectedChannel();
@@ -1214,19 +1217,29 @@ void Split::popup()
     window.show();
 }
 
+#ifndef CHATTERINO_OBS_ONLY
 OverlayWindow *Split::overlayWindow()
 {
     return this->overlayWindow_.data();
 }
 
+#endif
+
 void Split::showOverlayWindow()
 {
+    if (getApp()->getArgs().embeddedInHost)
+    {
+        QDesktopServices::openUrl(QUrl("https://myrqyry.github.io/overlay-kit/"));
+        return;
+    }
+#ifndef CHATTERINO_OBS_ONLY
     if (!this->overlayWindow_)
     {
         this->overlayWindow_ =
             new OverlayWindow(this->getIndirectChannel(), this->getFilters());
     }
     this->overlayWindow_->show();
+#endif
 }
 
 void Split::clear()

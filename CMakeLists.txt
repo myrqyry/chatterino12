@@ -19,8 +19,13 @@ if(WIN32 AND NOT MINGW)
     include(EnableSegmentHeap)
 endif()
 
-option(BUILD_APP "Build Chatterino" ON)
-option(BUILD_OBS_PLUGIN "Build the experimental native OBS module" OFF)
+option(BUILD_APP "Build the optional upstream standalone client" OFF)
+option(BUILD_OBS_PLUGIN "Build the experimental native OBS module" ON)
+if(BUILD_OBS_PLUGIN AND BUILD_APP)
+    message(FATAL_ERROR "Use separate build directories for the OBS module and the upstream standalone client")
+endif()
+set(CHATTERINO_OBS_ONLY ${BUILD_OBS_PLUGIN})
+
 if(BUILD_OBS_PLUGIN)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
@@ -32,16 +37,16 @@ option(USE_SYSTEM_MINIAUDIO "Build Chatterino with your system miniaudio" OFF)
 option(BUILD_WITH_CRASHPAD "Build chatterino with crashpad" OFF)
 option(USE_PRECOMPILED_HEADERS "Use precompiled headers (Temporarily not supported on macOS)" ON)
 option(BUILD_WITH_QT6 "Build with Qt6" On)
-option(BUILD_WITH_LIBNOTIFY "Build with libnotify" ON)
+option(BUILD_WITH_LIBNOTIFY "Build with libnotify" OFF)
 option(CHATTERINO_GENERATE_COVERAGE "Generate coverage files" OFF)
 option(BUILD_SHARED_LIBS "" OFF)
 option(CHATTERINO_LTO "Enable LTO for all targets" OFF)
 # CMake doesn't detect LTO for some compilers (e.g. clang-cl: https://gitlab.kitware.com/cmake/cmake/-/issues/21635),
 # so this skips the check and assumes LTO works.
 cmake_dependent_option(CHATTERINO_FORCE_LTO "Skip check if LTO is supported" OFF CHATTERINO_LTO OFF)
-option(CHATTERINO_NO_AVIF_PLUGIN "Disable AVIF plugin" OFF)
+option(CHATTERINO_NO_AVIF_PLUGIN "Disable AVIF plugin" ON)
 option(CHATTERINO_FORCE_LTO "Don't check if LTO is supported" OFF)
-option(CHATTERINO_PLUGINS "Enable ALPHA plugin support in Chatterino" ON)
+option(CHATTERINO_PLUGINS "Enable ALPHA plugin support in Chatterino" OFF)
 option(CHATTERINO_USE_GDI_FONTENGINE "Use the legacy GDI fontengine instead of the new DirectWrite one on Windows (Qt 6.8.0 and later)" ON)
 option(CHATTERINO_ALLOW_PRIVATE_QT_API "Allow uses of Qt's private API - when enabling this, Chatterino must use the EXACT Qt version it was compiled against" OFF)
 option(CHATTERINO_SPELLCHECK "Enable spellchecking in Chatterino (requires Hunspell)" OFF)
@@ -51,8 +56,14 @@ option(CHATTERINO_SANITIZER_SUPPORT "Attempt to enable Sanitizer support on the 
 mark_as_advanced(CHATTERINO_SANITIZER_SUPPORT)
 add_feature_info("Chatterino code sanitizer support" CHATTERINO_SANITIZER_SUPPORT "")
 
-option(CHATTERINO_UPDATER "Enable update checks" ON)
+option(CHATTERINO_UPDATER "Enable update checks" OFF)
 mark_as_advanced(CHATTERINO_UPDATER)
+
+if(CHATTERINO_OBS_ONLY AND (CHATTERINO_UPDATER OR BUILD_WITH_CRASHPAD OR
+                           BUILD_WITH_LIBNOTIFY OR CHATTERINO_PLUGINS OR
+                           NOT CHATTERINO_NO_AVIF_PLUGIN OR CHATTERINO_ALLOW_PRIVATE_QT_API))
+    message(FATAL_ERROR "OBS-only builds must not enable standalone updater, crash handler, notification service, Lua plugins, bundled AVIF decoder or private Qt customization")
+endif()
 
 set(CHATTERINO_EXTRA_BUILD_STRING "" CACHE STRING "Provide an extra string to show in the about page under the Chatterino version. This string allows the use of Qt's HTML subset.")
 
@@ -167,7 +178,7 @@ endif()
 
 message(STATUS "Qt version: ${Qt${MAJOR_QT_VERSION}_VERSION}")
 
-if(WIN32)
+if(WIN32 AND NOT CHATTERINO_OBS_ONLY)
     add_subdirectory(lib/WinToast EXCLUDE_FROM_ALL)
 endif()
 

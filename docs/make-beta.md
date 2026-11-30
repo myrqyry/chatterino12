@@ -1,3 +1,5 @@
+> Historical standalone release procedure, not a Chatterino12 release guide. The referenced root-level installer files and changelogs are archived in [upstream/](upstream/).
+
 # Checklist for making a beta release (e.g. 2.3.4-beta.1)
 
 I will be using `2.3.4-beta.1` as the example release in this document.

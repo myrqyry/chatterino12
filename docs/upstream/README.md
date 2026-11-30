@@ -1,3 +1,5 @@
+> Archived upstream Chatterino7 README. For the native OBS module, see the [Chatterino12 README](../../README.md).
+
 ![chatterinoLogo](https://user-images.githubusercontent.com/41973452/272541622-52457e89-5f16-4c83-93e7-91866c25b606.png)
 Chatterino7 [![GitHub Actions Build (Windows, Ubuntu, MacOS)](https://github.com/seventv/chatterino7/actions/workflows/build.yml/badge.svg?branch=chatterino7)](https://github.com/SevenTV/chatterino7/actions?query=workflow%3ABuild+branch%3Achatterino7) [![Chocolatey Package](https://img.shields.io/chocolatey/v/chatterino7?include_prereleases)](https://chocolatey.org/packages/chatterino7)
 ============
@@ -73,11 +75,11 @@ cd chatterino2
 git submodule update --init --recursive
 ```
 
-- [Building on Windows](../master/BUILDING_ON_WINDOWS.md)
-- [Building on Windows with vcpkg](../master/BUILDING_ON_WINDOWS_WITH_VCPKG.md)
-- [Building on Linux](../master/BUILDING_ON_LINUX.md)
-- [Building on macOS](../master/BUILDING_ON_MAC.md)
-- [Building on FreeBSD](../master/BUILDING_ON_FREEBSD.md)
+- [Building on Windows](BUILDING_ON_WINDOWS.md)
+- [Building on Windows with vcpkg](BUILDING_ON_WINDOWS_WITH_VCPKG.md)
+- [Building on Linux](BUILDING_ON_LINUX.md)
+- [Building on macOS](BUILDING_ON_MAC.md)
+- [Building on FreeBSD](BUILDING_ON_FREEBSD.md)
 
 ## Git blame
 
@@ -88,11 +90,11 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
 This will ignore all revisions mentioned in the [`.git-blame-ignore-revs`
-file](./.git-blame-ignore-revs). GitHub does this by default.
+file](../../.git-blame-ignore-revs). GitHub does this by default.
 
 ## Code style
 
-The code is formatted using [clang-format](https://clang.llvm.org/docs/ClangFormat.html). Our configuration is found in the [.clang-format](.clang-format) file in the repository root directory.
+The code is formatted using [clang-format](https://clang.llvm.org/docs/ClangFormat.html). Our configuration is found in the [.clang-format](../../.clang-format) file in the repository root directory.
 
 For more contribution guidelines, take a look at [the wiki](https://wiki.chatterino.com/Contributing%20for%20Developers/).
 

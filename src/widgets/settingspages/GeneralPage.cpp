@@ -973,6 +973,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             return fuzzyToInt(args.value, 0);
         });
 
+#ifndef CHATTERINO_OBS_ONLY
     if (!hosted)
     {
         layout.addNavigationSpacing();
@@ -1108,6 +1109,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 #endif
     }
     else
+#endif
     {
         layout.addNavigationSpacing();
         layout.addTitle("OBS integration");
@@ -1370,92 +1372,92 @@ void GeneralPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Animate 7TV badges", s.animateSevenTVBadges)
         ->addTo(layout);
 
-    layout.addSubtitle(hosted ? "Desktop chat overlay" : "Overlay");
-    if (hosted)
-        layout.addDescription("These settings affect the separate desktop chat "
-                              "overlay window, not an OBS Browser Source. Use "
-                              "Overlay Kit Studio for on-stream overlays.");
-    layout.addDropdown<float>(
-        "Zoom factor", ZOOM_LEVELS, s.overlayScaleFactor,
-        [](auto val) {
-            if (val == 1)
-            {
-                return u"Default"_s;
-            }
-            return QString::number(val) + 'x';
-        },
-        [](const auto &args) {
-            return fuzzyToFloat(args.value, 1.F);
-        },
-        true,
-        "The final scale of the messages in the overlay is computed by "
-        "multiplying this zoom factor with the global zoom level.");
+    if (!hosted)
+    {
+        layout.addSubtitle("Overlay");
+        layout.addDropdown<float>(
+            "Zoom factor", ZOOM_LEVELS, s.overlayScaleFactor,
+            [](auto val) {
+                if (val == 1)
+                {
+                    return u"Default"_s;
+                }
+                return QString::number(val) + 'x';
+            },
+            [](const auto &args) {
+                return fuzzyToFloat(args.value, 1.F);
+            },
+            true,
+            "The final scale of the messages in the overlay is computed by "
+            "multiplying this zoom factor with the global zoom level.");
 
-    SettingWidget::intInput("Background opacity (0-255)",
-                            s.overlayBackgroundOpacity,
-                            {
-                                .min = 0,
-                                .max = 255,
-                                .singleStep = 1,
-                            })
-        ->setTooltip(
-            "Controls the opacity of the (possibly alternating) background "
-            "behind messages. The color is set through the current theme. 255 "
-            "corresponds to a fully opaque background.")
-        ->addTo(layout);
+        SettingWidget::intInput("Background opacity (0-255)",
+                                s.overlayBackgroundOpacity,
+                                {
+                                    .min = 0,
+                                    .max = 255,
+                                    .singleStep = 1,
+                                })
+            ->setTooltip(
+                "Controls the opacity of the (possibly alternating) background "
+                "behind messages. The color is set through the current theme. 255 "
+                "corresponds to a fully opaque background.")
+            ->addTo(layout);
 
-    SettingWidget::checkbox("Enable Shadow", s.enableOverlayShadow)
-        ->setTooltip("Enables a drop shadow on the overlay. This will use more "
-                     "processing power.")
-        ->addTo(layout);
+        SettingWidget::checkbox("Enable Shadow", s.enableOverlayShadow)
+            ->setTooltip("Enables a drop shadow on the overlay. This will use more "
+                         "processing power.")
+            ->addTo(layout);
 
-    SettingWidget::intInput("Shadow opacity (0-255)", s.overlayShadowOpacity,
-                            {
-                                .min = 0,
-                                .max = 255,
-                                .singleStep = 1,
-                            })
-        ->setTooltip("Controls the opacity of the added drop shadow. 255 "
-                     "corresponds to a fully opaque shadow.")
-        ->addTo(layout);
+        SettingWidget::intInput("Shadow opacity (0-255)", s.overlayShadowOpacity,
+                                {
+                                    .min = 0,
+                                    .max = 255,
+                                    .singleStep = 1,
+                                })
+            ->setTooltip("Controls the opacity of the added drop shadow. 255 "
+                         "corresponds to a fully opaque shadow.")
+            ->addTo(layout);
 
-    SettingWidget::colorButton("Shadow color", s.overlayShadowColor)
-        ->addTo(layout);
+        SettingWidget::colorButton("Shadow color", s.overlayShadowColor)
+            ->addTo(layout);
 
-    SettingWidget::intInput("Shadow radius", s.overlayShadowRadius,
-                            {
-                                .min = 0,
-                                .max = 40,
-                                .singleStep = 1,
-                                .suffix = "dp",
-                            })
-        ->setTooltip("Controls how far the shadow is spread (the blur "
-                     "radius) in device-independent pixels.")
-        ->addTo(layout);
+        SettingWidget::intInput("Shadow radius", s.overlayShadowRadius,
+                                {
+                                    .min = 0,
+                                    .max = 40,
+                                    .singleStep = 1,
+                                    .suffix = "dp",
+                                })
+            ->setTooltip("Controls how far the shadow is spread (the blur "
+                         "radius) in device-independent pixels.")
+            ->addTo(layout);
 
-    SettingWidget::intInput("Shadow offset x", s.overlayShadowOffsetX,
-                            {
-                                .min = -20,
-                                .max = 20,
-                                .singleStep = 1,
-                                .suffix = "dp",
-                            })
-        ->setTooltip("Controls how far the shadow is offset on the x axis in "
-                     "device-independent pixels. A negative value offsets to "
-                     "the left and a positive to the right.")
-        ->addTo(layout);
+        SettingWidget::intInput("Shadow offset x", s.overlayShadowOffsetX,
+                                {
+                                    .min = -20,
+                                    .max = 20,
+                                    .singleStep = 1,
+                                    .suffix = "dp",
+                                })
+            ->setTooltip("Controls how far the shadow is offset on the x axis in "
+                         "device-independent pixels. A negative value offsets to "
+                         "the left and a positive to the right.")
+            ->addTo(layout);
 
-    SettingWidget::intInput("Shadow offset y", s.overlayShadowOffsetY,
-                            {
-                                .min = -20,
-                                .max = 20,
-                                .singleStep = 1,
-                                .suffix = "dp",
-                            })
-        ->setTooltip("Controls how far the shadow is offset on the y axis in "
-                     "device-independent pixels. A negative value offsets to "
-                     "the top and a positive to the bottom.")
-        ->addTo(layout);
+        SettingWidget::intInput("Shadow offset y", s.overlayShadowOffsetY,
+                                {
+                                    .min = -20,
+                                    .max = 20,
+                                    .singleStep = 1,
+                                    .suffix = "dp",
+                                })
+            ->setTooltip("Controls how far the shadow is offset on the y axis in "
+                         "device-independent pixels. A negative value offsets to "
+                         "the top and a positive to the bottom.")
+            ->addTo(layout);
+
+    }
 
     {
         layout.addSubtitle("Search");
@@ -1541,6 +1543,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             ->addTo(layout);
     }
 
+#ifndef CHATTERINO_OBS_ONLY
     if (!hosted)
         SettingWidget::customCheckbox(
             "Restart on crash (requires restart)",
@@ -1551,6 +1554,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             ->setTooltip(
                 "When possible, restart Chatterino if the program crashes")
             ->addTo(layout);
+#endif
 
     SettingWidget::checkbox("Show 7TV Animated Profile Picture",
                             s.displaySevenTVAnimatedProfile)

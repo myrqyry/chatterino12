@@ -63,6 +63,10 @@ bool denyHostAction(const chatterino::CommandContext &ctx)
 
 bool restartChatterino(const QProcessEnvironment &env)
 {
+#ifdef CHATTERINO_OBS_ONLY
+    (void)env;
+    return false;
+#else
     if (auto *app = chatterino::tryGetApp(); app && app->getArgs().embeddedInHost)
     {
         return false;
@@ -87,6 +91,7 @@ bool restartChatterino(const QProcessEnvironment &env)
     }
 
     return false;
+#endif
 }
 
 QString dequoteFilePath(QString filePath)

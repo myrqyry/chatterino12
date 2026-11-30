@@ -11,10 +11,6 @@ option(CHATTERINO_STATIC_QT_BUILD "Static link Qt" OFF)
 set(SOURCE_FILES
         Application.cpp
         Application.hpp
-        BrowserExtension.cpp
-        BrowserExtension.hpp
-        RunGui.cpp
-        RunGui.hpp
 
         common/Args.cpp
         common/Args.hpp
@@ -998,6 +994,23 @@ if (APPLE)
     list(APPEND SOURCE_FILES util/MacOsHelpers.mm)
 endif ()
 
+# The host does not own standalone browser IPC, recovery, updater widgets,
+# desktop overlays or embedding. Keep their upstream sources out of the module.
+if(CHATTERINO_OBS_ONLY)
+    foreach(standalone_source
+            singletons/NativeMessaging
+            singletons/CrashHandler
+            util/IpcQueue
+            widgets/AttachedWindow
+            widgets/FramelessEmbedWindow
+            widgets/OverlayWindow
+            widgets/helper/OverlayInteraction
+            widgets/buttons/InitUpdateButton
+            widgets/dialogs/UpdateDialog)
+        list(REMOVE_ITEM SOURCE_FILES "${standalone_source}.cpp" "${standalone_source}.hpp")
+    endforeach()
+endif()
+
 # Generate source groups for use in IDEs
 source_group(TREE ${CMAKE_SOURCE_DIR} FILES ${SOURCE_FILES})
 
@@ -1005,6 +1018,10 @@ source_group(TREE ${CMAKE_SOURCE_DIR} FILES ${SOURCE_FILES})
 list(APPEND SOURCE_FILES ${RES_AUTOGEN_FILES})
 
 add_library(${LIBRARY_PROJECT} OBJECT ${SOURCE_FILES})
+if(CHATTERINO_OBS_ONLY)
+    target_compile_definitions(${LIBRARY_PROJECT} PUBLIC CHATTERINO_OBS_ONLY)
+endif()
+
 
 if (APPLE)
     target_link_libraries(${LIBRARY_PROJECT} PRIVATE
@@ -1082,7 +1099,7 @@ target_link_libraries(${LIBRARY_PROJECT}
         Threads::Threads
         LRUCache
         MagicEnum
-        $<$<BOOL:${WIN32}>:Wtsapi32>
+        $<$<AND:$<BOOL:${WIN32}>,$<NOT:$<BOOL:${CHATTERINO_OBS_ONLY}>>>:Wtsapi32>
         twitch-eventsub-ws
         BoostCertify
         )
@@ -1144,6 +1161,7 @@ if (BUILD_APP)
 
     target_include_directories(${EXECUTABLE_PROJECT} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/autogen/)
 
+    target_sources(${EXECUTABLE_PROJECT} PRIVATE BrowserExtension.cpp RunGui.cpp)
     target_link_libraries(${EXECUTABLE_PROJECT} PUBLIC ${LIBRARY_PROJECT})
 
     set_target_directory_hierarchy(${EXECUTABLE_PROJECT})
@@ -1390,7 +1408,7 @@ if (UNIX)
     endif ()
 endif ()
 
-if (WIN32)
+if (WIN32 AND NOT CHATTERINO_OBS_ONLY)
     target_link_libraries(${LIBRARY_PROJECT}
         PUBLIC
         WinToast)
@@ -1542,6 +1560,7 @@ if(BUILD_OBS_HOST_TESTS)
 endif()
 if(BUILD_OBS_HOST_TESTS)
     add_executable(obs-host-window-test ../tests/obs-host/EmbeddedWindowTest.cpp)
+    set_target_properties(obs-host-window-test PROPERTIES AUTOMOC ON)
     target_link_libraries(obs-host-window-test PRIVATE ${LIBRARY_PROJECT})
 endif()
 if(BUILD_OBS_HOST_TESTS)

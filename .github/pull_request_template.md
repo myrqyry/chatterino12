@@ -1,6 +1,6 @@
 <!--
     Make sure you read the contribution guidelines:
-    https://github.com/Chatterino/chatterino2/blob/master/CONTRIBUTING.md
+    https://github.com/myrqyry/chatterino12/blob/main/docs/upstream/CONTRIBUTING.md
 
     Please include a summary of what you've changed and what issue is fixed.
     In the case of a bug fix, please include steps to reproduce the bug, so the pull request can be tested.

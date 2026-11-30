@@ -94,7 +94,9 @@ public:
     // This is called on window focus lost
     void unpause();
 
+#ifndef CHATTERINO_OBS_ONLY
     OverlayWindow *overlayWindow();
+#endif
 
     static pajlada::Signals::Signal<Qt::KeyboardModifiers>
         modifierStatusChanged;
@@ -179,7 +181,9 @@ private:
     SplitInput *const input_;
     SplitOverlay *const overlay_;
 
+#ifndef CHATTERINO_OBS_ONLY
     QPointer<OverlayWindow> overlayWindow_;
+#endif
 
     QPointer<SelectChannelDialog> selectChannelDialog_;
 

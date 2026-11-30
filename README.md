@@ -18,7 +18,15 @@ The name continues the Chatterino2 → Chatterino7 → Chatterino12 progression 
 - Independent accounts, preferences, themes and cache under the OBS module configuration directory.
 - Resizable, floatable native dock; sensible content size hints prevent vertical collapse.
 - Opt-in [native chat event bridge](docs/CHAT_EVENT_BRIDGE.md) for Overlay Kit and OBS automation, with channel-scoped events and actions.
-- Standalone Chatterino build remains available.
+- OBS-first build defaults; optional upstream standalone build for comparison and maintenance.
+
+## Repository layout
+
+The root contains the active native module build, dependencies and development
+configuration. Inherited standalone build guides, changelogs, contribution
+guidelines and installer scripts are grouped under [docs/upstream/](docs/upstream/).
+Those are upstream reference materials, not Chatterino12 release instructions.
+The archived standalone CI workflows remain in [docs/upstream-ci/](docs/upstream-ci/).
 
 ## Status
 
@@ -32,7 +40,7 @@ Linux verification includes a real OBS startup/shutdown smoke test, linked Qt do
 
 ## Build on Linux
 
-Use the **same dynamic Qt runtime and OBS SDK ABI as the installed OBS**. The tested environment uses CMake 3.28, Ninja, GCC 13 (C++23), Qt 6.4.2 including Widgets, Network, SVG, WebSockets and private development headers, Boost and OpenSSL. Install appropriate development packages for your distribution; see [upstream Linux instructions](BUILDING_ON_LINUX.md) for additional dependencies.
+Use the **same dynamic Qt runtime and OBS SDK ABI as the installed OBS**. The tested environment uses CMake 3.28, Ninja, GCC 13 (C++23), Qt 6.4.2 including Widgets, Network, SVG, WebSockets and private development headers, Boost and OpenSSL. Install appropriate development packages for your distribution; see [upstream Linux instructions](docs/upstream/BUILDING_ON_LINUX.md) for additional dependencies.
 
 ```sh
 git clone https://github.com/myrqyry/chatterino12.git
@@ -57,7 +65,7 @@ cmake --build build-obs-probe --target chatterino7-obs -j 4
 
 If CMake cannot locate OBS, set `libobs_DIR` and `obs-frontend-api_DIR` to the matching SDK's CMake package directories. Do not mix OBS or Qt versions across SDK and runtime.
 
-The module is produced at `build-obs-probe/src/chatterino7-obs.so`. Build with `BUILD_APP=ON` as well to compile the standalone executable.
+The module is produced at `build-obs-probe/src/chatterino7-obs.so`. For upstream standalone comparison, explicitly set `BUILD_APP=ON` and `BUILD_OBS_PLUGIN=OFF` in a separate build directory. Standalone-specific options are opt-in.
 
 ## Install and use
 
@@ -72,6 +80,20 @@ The installer copies the module and licenses into `~/.config/obs-studio/plugins/
 Open the chat settings from the dock or **Tools → Chatterino12 Settings** to configure accounts, channels and preferences. Under **General → Interface → Theme**, choose **Follow OBS theme** to inherit the current OBS palette and styling. Built-in and custom Chatterino JSON themes remain available. Colorway's standalone JSON exports provide colors in the unmodified Chatterino client; full native style inheritance is specific to the embedded integration.
 
 To disable the experimental module, close OBS and remove its `plugin_config/chatterino7-obs/enable-experimental` marker (and unset `CHATTERINO7_OBS_EXPERIMENTAL` if previously set). To uninstall, remove only the installed `plugins/chatterino7-obs` package while OBS is closed. The separate plugin configuration directory can be kept to preserve accounts and preferences.
+
+## OBS-only build boundary
+
+The default build is the native OBS module. Browser extension host and IPC,
+standalone crash recovery, app updater windows, desktop overlays, browser
+attachment, frameless embedding and external broadcast process scanning are
+not linked into it. Desktop toast backends and their avatar fetches are also
+excluded; chat highlight sounds and OBS attention remain available.
+
+The optional standalone target is maintained separately for upstream
+comparison and cannot be combined with the OBS module in the same build
+directory. Inherited standalone packaging workflows are archived, not run
+for native OBS. Existing settings, plugin directory, dock ID and bridge
+protocol stay unchanged.
 
 ## Verification
 
@@ -92,7 +114,7 @@ xvfb-run -a python3 scripts/test-obs-module-smoke.py \
   build-obs-probe/src/chatterino7-obs.so
 ```
 
-The Linux smoke harness uses bubblewrap, Xvfb, python-xlib, system OBS and a disposable profile with external networking disabled. It does not touch the everyday OBS configuration. Tests may require distro-specific runtime paths. See [OBS settings](docs/OBS_SETTINGS.md) and [distribution notes](docs/DISTRIBUTION.md) for scope and limitations.
+The Linux package verifier also checks the unstripped ELF for excluded standalone symbols. The Linux smoke harness uses bubblewrap, Xvfb, python-xlib, system OBS and a disposable profile with external networking disabled. It does not touch the everyday OBS configuration. Tests may require distro-specific runtime paths. See [OBS settings](docs/OBS_SETTINGS.md) and [distribution notes](docs/DISTRIBUTION.md) for scope and limitations.
 
 ## Upstream and licensing
 
@@ -103,7 +125,7 @@ Based on [SevenTV/chatterino7](https://github.com/SevenTV/chatterino7), itself a
 See [third-party licensing and binary release requirements](docs/DISTRIBUTION.md)
 for the dependency inventory and outstanding distribution checks.
 
-This is an independent port, not an official OBS, Chatterino or 7TV release. Report OBS-specific issues here rather than to upstream. The [original upstream README](README.upstream.md) describes the standalone project and upstream downloads.
+This is an independent port, not an official OBS, Chatterino or 7TV release. Report OBS-specific issues here rather than to upstream. The [original upstream README](docs/upstream/README.md) describes the standalone project and upstream downloads.
 
 ## Native CI
 

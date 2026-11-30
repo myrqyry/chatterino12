@@ -20,7 +20,7 @@
 #include "util/StreamLink.hpp"
 #include "widgets/helper/CommonTexts.hpp"
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
 #    include <wintoastlib.h>
 #elif defined(CHATTERINO_WITH_LIBNOTIFY)
 #    include <libnotify/notify.h>
@@ -35,6 +35,7 @@
 
 #include <utility>
 
+#ifndef CHATTERINO_OBS_ONLY
 namespace {
 
 using namespace chatterino;
@@ -139,17 +140,18 @@ void onNotificationDestroyed(void *data)
 #endif
 
 }  // namespace
+#endif
 
 namespace chatterino {
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
 using WinToastLib::WinToast;
 using WinToastLib::WinToastTemplate;
 #endif
 
 Toasts::~Toasts()
 {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
     if (this->initialized_)
     {
         WinToast::instance()->clear();
@@ -164,17 +166,21 @@ Toasts::~Toasts()
 
 bool Toasts::isEnabled()
 {
+#ifdef CHATTERINO_OBS_ONLY
+    return false;
+#else
     if (getApp()->getArgs().embeddedInHost)
         return false;
     auto enabled = getSettings()->notificationToast &&
                    !(getApp()->getStreamerMode()->isEnabled() &&
                      getSettings()->streamerModeSuppressLiveNotifications);
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
     enabled = enabled && WinToast::isCompatible();
 #endif
 
     return enabled;
+#endif
 }
 
 QString Toasts::findStringFromReaction(const ToastReaction &reaction)
@@ -208,10 +214,15 @@ QString Toasts::findStringFromReaction(
 void Toasts::sendChannelNotification(const QString &channelName,
                                      const QString &channelTitle)
 {
+#ifdef CHATTERINO_OBS_ONLY
+    // OBS owns desktop notifications. Sound and attention use separate paths.
+    (void)channelName;
+    (void)channelTitle;
+#else
     // Standalone desktop notification services own process-global state.
     if (getApp()->getArgs().embeddedInHost)
         return;
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
     auto sendChannelNotification = [this, channelName, channelTitle] {
         this->sendWindowsNotification(channelName, channelTitle);
     };
@@ -246,9 +257,10 @@ void Toasts::sendChannelNotification(const QString &channelName,
                 // on failure
             });
     }
+#endif
 }
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(CHATTERINO_OBS_ONLY)
 
 class CustomHandler : public WinToastLib::IWinToastHandler
 {
@@ -444,6 +456,7 @@ void Toasts::sendLibnotify(const QString &channelName,
 
 }  // namespace chatterino
 
+#ifndef CHATTERINO_OBS_ONLY
 namespace {
 
 AvatarDownloader::AvatarDownloader(const QString &avatarURL,
@@ -480,3 +493,4 @@ AvatarDownloader::AvatarDownloader(const QString &avatarURL,
 #include "Toasts.moc"
 
 }  // namespace
+#endif

@@ -20,6 +20,8 @@
 #include "singletons/WindowManager.hpp"
 #include "util/AsyncRuntime.hpp"
 #include "widgets/buttons/SvgButton.hpp"
+#include "widgets/splits/SplitHeader.hpp"
+#include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/ChannelView.hpp"
@@ -34,6 +36,9 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QDockWidget>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDir>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
@@ -52,6 +57,15 @@
 
 #define CHECK(x) do { if (!(x)) { std::cerr << "FAILED: " #x "\n"; return 1; } } while (false)
 using namespace chatterino;
+
+class CapturedUrl : public QObject
+{
+    Q_OBJECT
+public:
+    QUrl opened;
+public Q_SLOTS:
+    void capture(const QUrl &url) { opened = url; }
+};
 
 int main(int argc, char **argv)
 {
@@ -149,6 +163,35 @@ int main(int argc, char **argv)
     auto channel = std::make_shared<Channel>("native-dock-test", Channel::Type::Misc);
     split->setChannel(IndirectChannel(channel));
     channel->addSystemMessage("Native chat renderer test");
+    CHECK(!QFileInfo::exists(QDir(paths.crashdumpDirectory).filePath("chatterino-recovery.json")));
+    auto *header = split->findChild<SplitHeader *>();
+    CHECK(header);
+    QAction *studioAction = nullptr;
+    for (auto *button : header->findChildren<Button *>())
+    {
+        if (!dynamic_cast<DrawnButton *>(button))
+            continue;
+        QMetaObject::invokeMethod(button, "leftMousePress", Qt::DirectConnection);
+        if (auto *menu = button->menu())
+        {
+            for (auto *action : menu->actions())
+            {
+                CHECK(!action->text().contains("Popup overlay"));
+                CHECK(!action->text().contains("Desktop chat overlay"));
+                if (action->text() == "Open Overlay Kit Studio")
+                    studioAction = action;
+            }
+        }
+        if (studioAction)
+            break;
+    }
+    CHECK(studioAction);
+    CapturedUrl captured;
+    QDesktopServices::setUrlHandler("https", &captured, "capture");
+    studioAction->trigger();
+    QDesktopServices::unsetUrlHandler("https");
+    CHECK(captured.opened == QUrl("https://myrqyry.github.io/overlay-kit/"));
+
     const auto beforeCommands = channel->getMessageSnapshot().size();
     const auto logPath = config.filePath("must-not-create.log");
     const CommandContext command{{"/debug-enable-logfile", logPath}, channel, nullptr, nullptr};
@@ -221,7 +264,11 @@ int main(int argc, char **argv)
     CHECK(!labels.contains("Restart on crash"));
     CHECK(!labels.contains("Show preferences button"));
     CHECK(labels.contains("Chat popup windows always on top"));
-    CHECK(labels.contains("Desktop chat overlay"));
+    CHECK(!labels.contains("Desktop chat overlay"));
+    CHECK(!labels.contains("Shadow offset x"));
+    CHECK(labels.contains("Open Overlay Kit Studio"));
+    CHECK(!app.getHotkeys()->getDisplaySequence(HotkeyCategory::Split, "popupOverlay").count());
+    CHECK(!app.getHotkeys()->getDisplaySequence(HotkeyCategory::Split, "toggleOverlayInertia").count());
     CHECK(labels.contains("OBS is streaming or recording"));
     CHECK(labels.contains("Follow OBS theme") ||
           theme->themeName.getValue() == "Host");
@@ -301,3 +348,5 @@ int main(int argc, char **argv)
     std::cout << "Embedded real window and host lifecycle checks passed\n";
     return 0;
 }
+
+#include "EmbeddedWindowTest.moc"

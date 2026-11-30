@@ -310,7 +310,9 @@ void EditHotkeyDialog::updatePossibleActions()
         int indexToSet = -1;
         for (const auto &action : actions->second)
         {
-            if (getApp()->getArgs().embeddedInHost && action.first == "quit")
+            if (getApp()->getArgs().embeddedInHost &&
+                (action.first == "quit" || action.first == "popupOverlay" ||
+                 action.first == "toggleOverlayInertia"))
                 continue;
             this->ui_->actionPicker->addItem(action.second.displayName,
                                              action.first);

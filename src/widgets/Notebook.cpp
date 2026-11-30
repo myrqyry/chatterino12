@@ -1708,6 +1708,7 @@ void SplitNotebook::addCustomButtons()
             this->mapToGlobal(userBtn->rect().bottomRight()));
     });
 
+#ifndef CHATTERINO_OBS_ONLY
     // The plugin has no standalone updater.
     if (!getApp()->getArgs().embeddedInHost)
     {
@@ -1723,6 +1724,8 @@ void SplitNotebook::addCustomButtons()
             },
             this->signalHolder_);
     }
+
+#endif
 
     // streamer mode
     this->streamerModeIcon_ = this->addCustomButton<PixmapButton>();

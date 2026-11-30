@@ -258,6 +258,7 @@ void Window::addCustomTitlebarButtons()
         });
     settings->setPadding({3, 3});
 
+#ifndef CHATTERINO_OBS_ONLY
     // updates
     auto *update = this->addTitleBarButton<SvgButton>(
         [] {}, SvgButton::Src{
@@ -266,6 +267,8 @@ void Window::addCustomTitlebarButtons()
                });
 
     initUpdateButton(*update, [] {}, this->signalHolder_);
+
+#endif
 
     // account
     this->userLabel_ = this->addTitleBarLabel([this] {

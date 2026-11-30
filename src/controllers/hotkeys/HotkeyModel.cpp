@@ -31,9 +31,10 @@ void HotkeyModel::getRowFromItem(const std::shared_ptr<Hotkey> &item,
 {
     QFont font("Segoe UI", 10);
 
-    const bool hostQuit = tryGetApp() && getApp()->getArgs().embeddedInHost &&
-                          item->action() == "quit";
-    if (!item->validAction() || hostQuit)
+    const bool hostUnavailable = tryGetApp() && getApp()->getArgs().embeddedInHost &&
+                          (item->action() == "quit" || item->action() == "popupOverlay" ||
+                           item->action() == "toggleOverlayInertia");
+    if (!item->validAction() || hostUnavailable)
     {
         font.setStrikeOut(true);
     }
@@ -42,7 +43,7 @@ void HotkeyModel::getRowFromItem(const std::shared_ptr<Hotkey> &item,
     row[0]->setData(font, Qt::FontRole);
 
     setStringItem(row[1],
-                  hostQuit ? QString("Unavailable in OBS (host owns quit)")
+                  hostUnavailable ? QString("Unavailable in OBS")
                            : item->toString(),
                   false);
     row[1]->setData(font, Qt::FontRole);

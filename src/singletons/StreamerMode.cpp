@@ -37,6 +37,7 @@ using namespace literals;
 /// Number of timeouts to skip if nothing called `isEnabled` in the meantime.
 constexpr uint8_t SKIPPED_TIMEOUTS = 5;
 
+#ifndef CHATTERINO_OBS_ONLY
 const QStringList &broadcastingBinaries()
 {
 #ifdef USEWINSDK
@@ -158,10 +159,12 @@ bool isBroadcasterSoftwareActive()
     }
 
 #else
-#    warning Unsupported OS: Broadcasting software can\'t be detected
+#    warning Unsupported OS: Broadcasting software cannot be detected
 #endif
     return false;
 }
+
+#endif
 
 }  // namespace
 
@@ -360,7 +363,12 @@ void StreamerModePrivate::settingChanged(StreamerModeSetting value)
 void StreamerModePrivate::check()
 {
     const auto host = hostbroadcast::get();
+#ifdef CHATTERINO_OBS_ONLY
+    // Fail closed if the host state is unavailable; never inspect other processes.
+    this->setEnabled(host > 0);
+#else
     this->setEnabled(host >= 0 ? host != 0 : isBroadcasterSoftwareActive());
+#endif
 }
 
 }  // namespace chatterino

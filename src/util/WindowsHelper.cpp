@@ -57,6 +57,7 @@ void flushClipboard()
     }
 }
 
+#ifndef CHATTERINO_OBS_ONLY
 const QString RUN_KEY =
     uR"(HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run)"_s;
 
@@ -90,6 +91,8 @@ void setRegisteredForStartup(bool isRegistered)
         settings.remove("Chatterino");
     }
 }
+
+#endif
 
 QString getAssociatedExecutable(AssociationQueryType queryType, LPCWSTR query)
 {

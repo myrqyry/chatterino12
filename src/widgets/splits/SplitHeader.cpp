@@ -519,12 +519,18 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
         "Popup",
         h->getDisplaySequence(HotkeyCategory::Window, "popup", {{"split"}}),
         this->split_, &Split::popup);
-    menu->addAction(
-        getApp()->getArgs().embeddedInHost
-            ? "Desktop chat overlay (not an OBS source)"
-            : "Popup overlay",
-        h->getDisplaySequence(HotkeyCategory::Split, "popupOverlay"),
-        this->split_, &Split::showOverlayWindow);
+    if (getApp()->getArgs().embeddedInHost)
+    {
+        menu->addAction("Open Overlay Kit Studio", this->split_,
+                        &Split::showOverlayWindow);
+    }
+    else
+    {
+        menu->addAction(
+            "Popup overlay",
+            h->getDisplaySequence(HotkeyCategory::Split, "popupOverlay"),
+            this->split_, &Split::showOverlayWindow);
+    }
     menu->addAction(u"Search…"_s,
                     h->getDisplaySequence(HotkeyCategory::Split, "showSearch"),
                     this->split_, [this] {
