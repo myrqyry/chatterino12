@@ -1,6 +1,9 @@
+#include "obs/TwitchEvent.hpp"
+#include "util/ChatEventObserver.hpp"
 #include "providers/kick/KickChannel.hpp"
 
 #include "Application.hpp"
+#include <QStringBuilder>
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
@@ -373,6 +376,10 @@ void KickChannel::updateStreamData(const KickChannelInfo &info)
 {
     assert(info.userID == this->userID());
 
+    if(bridgeStreamObserved_ && this->streamData_.isLive!=info.stream.isLive && ChatEventObserver::hasStructured())
+        ChatEventObserver::emitStructured(*this,obschat::streamTransition("kick",this->getName(),
+            info.stream.isLive,{},info.streamTitle,info.stream.startTime,QDateTime::currentMSecsSinceEpoch()));
+    bridgeStreamObserved_=true;
     bool changed = false;
     if (this->streamData_.isLive != info.stream.isLive)
     {

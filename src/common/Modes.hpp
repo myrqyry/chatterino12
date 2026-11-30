@@ -15,6 +15,7 @@ public:
 
     /// Marked by the line `portable` or `portableEnable` from `Args`
     bool isPortable{};
+    bool embeddedInHost{};
 
     /// Marked by the line `externally-packaged`
     ///

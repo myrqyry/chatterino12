@@ -5,27 +5,38 @@
 #pragma once
 
 #include "debug/AssertInGuiThread.hpp"
+#include "util/AsyncRuntime.hpp"
+#include <memory>
+#include <type_traits>
 
 #include <QCoreApplication>
 #include <QMetaObject>
 
 namespace chatterino {
 
-static void postToThread(auto &&f, QObject *obj = QCoreApplication::instance())
+static void postToThread(auto &&f, QObject *obj)
 {
     QMetaObject::invokeMethod(obj, std::forward<decltype(f)>(f));
 }
 
-static void runInGuiThread(auto &&fun)
+static void postToThread(auto &&f)
 {
-    if (isGuiThread())
+    using F = std::decay_t<decltype(f)>;
+    if constexpr (std::is_copy_constructible_v<F>)
     {
-        fun();
+        AsyncRuntime::post(std::forward<decltype(f)>(f));
     }
     else
     {
-        postToThread(std::forward<decltype(fun)>(fun));
+        AsyncRuntime::post([work = std::make_shared<F>(std::forward<decltype(f)>(f))] {
+            (*work)();
+        });
     }
+}
+
+static void runInGuiThread(auto &&fun)
+{
+    postToThread(std::forward<decltype(fun)>(fun));
 }
 
 inline void postToGuiThread(auto &&fun)

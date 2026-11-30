@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "singletons/WindowManager.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/Args.hpp"
@@ -37,6 +38,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSaveFile>
 #include <QScreen>
 
@@ -102,7 +104,20 @@ void WindowManager::showSettingsDialog(QWidget *parent,
 
 void WindowManager::showAccountSelectPopup(QPoint point)
 {
-    static auto *w = new AccountSwitchPopup;
+    AccountSwitchPopup *w;
+    if (this->appArgs.embeddedInHost)
+    {
+        w = this->mainWindow_->findChild<AccountSwitchPopup *>();
+        if (!w)
+        {
+            w = new AccountSwitchPopup(this->mainWindow_);
+        }
+    }
+    else
+    {
+        static auto *standalone = new AccountSwitchPopup;
+        w = standalone;
+    }
 
     if (w->hasFocus())
     {
@@ -194,12 +209,12 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->repaintVisibleChatWidgetsListener.add(
         this->themes.repaintVisibleChatWidgets_);
 
-    this->saveTimer = new QTimer;
+    this->saveTimer = new QTimer(this);
 
     this->saveTimer->setSingleShot(true);
 
-    QObject::connect(this->saveTimer, &QTimer::timeout, [] {
-        getApp()->getWindows()->save();
+    QObject::connect(this->saveTimer, &QTimer::timeout, this, [this] {
+        this->save();
     });
 
     this->updateWordTypeMask();
@@ -353,7 +368,12 @@ Window &WindowManager::createWindow(WindowType type,
 {
     assertInGuiThread();
 
+    const bool embeddedMain = this->appArgs.embeddedInHost && type == WindowType::Main;
     auto *const realParent = [&]() -> QWidget * {
+        if (embeddedMain)
+        {
+            return this->embeddedParent_;
+        }
         if (args.parent)
         {
             // If a parent is explicitly specified, we use that immediately.
@@ -378,7 +398,7 @@ Window &WindowManager::createWindow(WindowType type,
         return nullptr;
     }();
 
-    auto *window = new Window(type, realParent);
+    auto *window = new Window(type, realParent, embeddedMain);
     assert(!window->testAttribute(Qt::WA_WState_Created));
     switch (type)
     {
@@ -400,7 +420,7 @@ Window &WindowManager::createWindow(WindowType type,
     }
 
     this->windows_.push_back(window);
-    if (args.show)
+    if (args.show && !embeddedMain)
     {
         window->show();
     }
@@ -464,8 +484,21 @@ void WindowManager::setEmotePopupBounds(QRect bounds)
     }
 }
 
+void WindowManager::setEmbeddedParent(QWidget *parent)
+{
+    if (!this->appArgs.embeddedInHost || !parent || this->mainWindow_)
+    {
+        throw std::logic_error("Embedded parent must be set before initialization");
+    }
+    this->embeddedParent_ = parent;
+}
+
 void WindowManager::initialize()
 {
+    if (this->appArgs.embeddedInHost && !this->embeddedParent_)
+    {
+        throw std::logic_error("Embedded Chatterino needs a parent widget");
+    }
     assertInGuiThread();
 
     {
@@ -495,7 +528,8 @@ void WindowManager::initialize()
                     }
                     windowLayout = *std::move(res);
                     return {};
-                });
+                }, this->appArgs.embeddedInHost ? backup::LoadPolicy::EmbeddedHost
+                                                 : backup::LoadPolicy::Standalone);
         }
 
         auto desired = this->appArgs.activateChannel;
@@ -756,10 +790,35 @@ void WindowManager::closeAll()
     qCDebug(chatterinoWindowmanager) << "Shutting down (closing windows)";
     this->shuttingDown_ = true;
 
+    this->saveTimer->stop();
     for (Window *window : this->windows_)
     {
         closeWindowsRecursive(window);
     }
+}
+
+void WindowManager::destroyEmbeddedWindows()
+{
+    assertInGuiThread();
+    if (!this->appArgs.embeddedInHost)
+    {
+        return;
+    }
+    this->saveTimer->stop();
+    // Popups may be children of the main widget. Destroy them first.
+    std::vector<QPointer<Window>> windows(this->windows_.begin(),
+                                          this->windows_.end());
+    for (const auto &window : windows)
+    {
+        if (window && window != this->mainWindow_)
+        {
+            delete window.data();
+        }
+    }
+    delete this->mainWindow_;
+    this->mainWindow_ = nullptr;
+    this->selectedWindow_ = nullptr;
+    this->windows_.clear();
 }
 
 int WindowManager::getGeneration() const
@@ -802,7 +861,9 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
             this->mainWindow_ = &window;
         }
 
-        // get geometry
+        const bool embeddedMain = this->appArgs.embeddedInHost && type == WindowType::Main;
+        // OBS owns the embedded dock geometry.
+        if (!embeddedMain)
         {
             // out of bounds windows
             auto screens = QApplication::screens();
@@ -871,6 +932,10 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
             {
                 page->applyFromDescriptor(*tab.rootNode_);
             }
+        }
+        if (embeddedMain)
+        {
+            continue;
         }
         window.show();
 

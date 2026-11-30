@@ -4,6 +4,8 @@
 
 #include "widgets/settingspages/HighlightingPage.hpp"
 
+#include "Application.hpp"
+#include "common/Args.hpp"
 #include "controllers/highlights/HighlightBlacklistModel.hpp"
 #include "controllers/highlights/HighlightBlacklistUser.hpp"
 #include "controllers/highlights/HighlightController.hpp"
@@ -54,7 +56,7 @@ HighlightingPage::HighlightingPage()
 
                 // fourtf: make class extrend BaseWidget and add this to
                 // dpiChanged
-                QTimer::singleShot(1, [view] {
+                QTimer::singleShot(1, view, [view] {
                     view->getTableView()->resizeColumnsToContents();
                     view->getTableView()->setColumnWidth(0, 200);
                 });
@@ -69,10 +71,15 @@ HighlightingPage::HighlightingPage()
 
         // MISC
         layout.append(createCheckBox(
-            "Play highlight sound even when Chatterino is focused",
+            getApp()->getArgs().embeddedInHost
+                ? "Play highlight sound even when OBS is focused"
+                : "Play highlight sound even when Chatterino is focused",
             getSettings()->highlightAlwaysPlaySound));
         layout.append(createCheckBox(
-            "Flash taskbar only stops highlighting when Chatterino is focused",
+            getApp()->getArgs().embeddedInHost
+                ? "Window attention continues until OBS is focused"
+                : "Flash taskbar only stops highlighting when Chatterino is "
+                  "focused",
             getSettings()->longAlerts));
     }
 }

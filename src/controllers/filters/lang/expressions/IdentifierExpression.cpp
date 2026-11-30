@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/filters/lang/expressions/IdentifierExpression.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/Channel.hpp"

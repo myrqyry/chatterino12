@@ -5,6 +5,7 @@
 #include "widgets/helper/NotebookTab.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Channel.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
@@ -13,6 +14,7 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
+#include "util/HostStyle.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/Helpers.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -39,6 +41,10 @@
 using namespace Qt::StringLiterals;
 
 namespace chatterino {
+int notebookTabHeight()
+{
+    return getApp()->getArgs().embeddedInHost ? EMBEDDED_NOTEBOOK_TAB_HEIGHT : NOTEBOOK_TAB_HEIGHT;
+}
 namespace {
 // Translates the given rectangle by an amount in the direction to appear like the tab is selected.
 // For example, if location is Top, the rectangle will be translated in the negative Y direction,
@@ -446,7 +452,7 @@ void NotebookTab::refreshAndCommitSize(bool notify)
 void NotebookTab::refreshSize()
 {
     float scale = this->scale();
-    auto height = static_cast<int>(NOTEBOOK_TAB_HEIGHT * scale);
+    auto height = static_cast<int>(notebookTabHeight() * scale);
     int width = this->normalTabWidthForHeight(height);
     this->computedMinimumSize = {width, height};
 }
@@ -896,7 +902,7 @@ void NotebookTab::paintEvent(QPaintEvent *)
     painter.setFont(app->getFonts()->getFont(FontStyle::UiTabs, scale));
     auto metrics = app->getFonts()->getFontMetrics(FontStyle::UiTabs, scale);
 
-    int height = int(scale * NOTEBOOK_TAB_HEIGHT);
+    int height = int(scale * notebookTabHeight());
 
     // select the right tab colors
     Theme::TabColors colors;
@@ -945,7 +951,17 @@ void NotebookTab::paintEvent(QPaintEvent *)
             break;
     }
 
-    painter.fillRect(bgRect, tabBackground);
+    auto *hostStyle = this->theme->hostStyle();
+    if (hostStyle)
+    {
+        auto shape = QTabBar::RoundedNorth;
+        // Chatterino keeps its side tab text horizontal.
+        if (this->tabLocation_ == NotebookTabLocation::Bottom)
+            shape = QTabBar::RoundedSouth;
+        hostStyle->tab(painter, bgRect, this->selected_, this->mouseOver_, shape);
+    }
+    else
+        painter.fillRect(bgRect, tabBackground);
 
     // draw color indicator line
     auto lineThickness = ceil((this->selected_ ? 2.f : 1.f) * scale);
@@ -974,7 +990,27 @@ void NotebookTab::paintEvent(QPaintEvent *)
             break;
     }
 
-    painter.fillRect(lineRect, lineColor);
+    if (hostStyle)
+    {
+        // Preserve unread/highlight state, without drawing a square line
+        // through the native rounded corners.
+        if (!this->selected_ && this->highlightState_ != HighlightState::None)
+        {
+            if (lineRect.width() > lineRect.height())
+                lineRect.adjust(7, 0, -7, 0);
+            else
+                lineRect.adjust(0, 7, 0, -7);
+            if (!lineRect.isEmpty())
+            {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(lineColor);
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.drawRoundedRect(lineRect, 1, 1);
+            }
+        }
+    }
+    else
+        painter.fillRect(lineRect, lineColor);
 
     // draw live indicator
     if ((this->isLive_ || this->isRerun_) && getSettings()->showTabLive)
@@ -1065,13 +1101,13 @@ void NotebookTab::paintEvent(QPaintEvent *)
     }
 
     // draw mouse over effect
-    if (!this->selected_)
+    if (!hostStyle && !this->selected_)
     {
         this->fancyPaint(painter);
     }
 
     // draw line at border
-    if (!this->selected_ && this->isInLastRow_)
+    if (!hostStyle && !this->selected_ && this->isInLastRow_)
     {
         QRect borderRect;
         switch (this->tabLocation_)

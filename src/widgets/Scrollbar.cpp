@@ -7,6 +7,7 @@
 #include "common/QLogging.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
+#include "util/HostStyle.hpp"
 #include "singletons/WindowManager.hpp"
 #include "widgets/helper/ChannelView.hpp"
 
@@ -302,7 +303,12 @@ void Scrollbar::paintEvent(QPaintEvent * /*event*/)
         this->thumbRect_.setX(xOffset);
 
         // mouse over thumb
-        if (this->mouseDownLocation_ == MouseLocation::InsideThumb)
+        if (auto *hostStyle = this->theme->hostStyle())
+        {
+            hostStyle->scrollbar(painter, this->thumbRect_.intersected(this->rect()),
+                                 mouseOver, this->mouseDownLocation_ == MouseLocation::InsideThumb);
+        }
+        else if (this->mouseDownLocation_ == MouseLocation::InsideThumb)
         {
             painter.fillRect(this->thumbRect_,
                              this->theme->scrollbars.thumbSelected);

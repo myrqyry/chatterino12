@@ -5,6 +5,7 @@
 #include "widgets/helper/ChannelView.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
@@ -345,6 +346,10 @@ ChannelView::ChannelView(InternalCtor /*tag*/, QWidget *parent, Split *split,
     // See SplitInput::installKeyPressedEvent for the copy event
     // from views with a SplitInput.
     auto *shortcut = new QShortcut(QKeySequence::StandardKey::Copy, this);
+    if (getApp()->getArgs().embeddedInHost)
+    {
+        shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    }
     QObject::connect(shortcut, &QShortcut::activated, [this] {
         this->copySelectedText();
     });

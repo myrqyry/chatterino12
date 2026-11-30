@@ -5,6 +5,7 @@
 #include "controllers/commands/builtin/chatterino/Debugging.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Channel.hpp"
 #include "common/Env.hpp"
 #include "common/network/NetworkResult.hpp"
@@ -40,13 +41,32 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QString>
+#include <QStringBuilder>
 
 using namespace Qt::StringLiterals;
 
 namespace {
 
+bool denyHostAction(const chatterino::CommandContext &ctx)
+{
+    auto *app = chatterino::tryGetApp();
+    if (app && app->getArgs().embeddedInHost)
+    {
+        if (ctx.channel)
+        {
+            ctx.channel->addSystemMessage("This standalone command is disabled inside OBS.");
+        }
+        return true;
+    }
+    return false;
+}
+
 bool restartChatterino(const QProcessEnvironment &env)
 {
+    if (auto *app = chatterino::tryGetApp(); app && app->getArgs().embeddedInHost)
+    {
+        return false;
+    }
     chatterino::getSettings()->requestSave();
 
     QProcess proc;
@@ -103,6 +123,10 @@ namespace chatterino::commands {
 
 QString setLoggingRules(const CommandContext &ctx)
 {
+    if (denyHostAction(ctx))
+    {
+        return {};
+    }
     if (ctx.words.size() < 2)
     {
         ctx.channel->addSystemMessage(
@@ -264,6 +288,12 @@ QString debugTest(const CommandContext &ctx)
     }
     else if (command == "desktop-notify")
     {
+        if (getApp()->getArgs().embeddedInHost)
+        {
+            ctx.channel->addSystemMessage(
+                "Standalone desktop notifications are unavailable inside OBS.");
+            return {};
+        }
         auto title = ctx.twitchChannel->accessStreamStatus()->title;
 
         getApp()->getToasts()->sendChannelNotification(
@@ -273,6 +303,12 @@ QString debugTest(const CommandContext &ctx)
     }
     else if (command == "update-check")
     {
+        if (getApp()->getArgs().embeddedInHost)
+        {
+            ctx.channel->addSystemMessage(
+                "Install updates through the Chatterino12 plugin package.");
+            return {};
+        }
         getApp()->getUpdates().checkForUpdates();
         ctx.channel->addSystemMessage(QString("checking for updates"));
     }
@@ -330,6 +366,10 @@ QString debugTest(const CommandContext &ctx)
 #ifdef Q_OS_WIN
 QString relaunchWithConsole(const CommandContext &ctx)
 {
+    if (denyHostAction(ctx))
+    {
+        return {};
+    }
     if (!ctx.channel)
     {
         return {};
@@ -351,6 +391,10 @@ QString relaunchWithConsole(const CommandContext &ctx)
 
 QString disableLogfile(const CommandContext &ctx)
 {
+    if (denyHostAction(ctx))
+    {
+        return {};
+    }
     FileLogger::instance().disable();
 
     ctx.channel->addSystemMessage("Logging to file disabled");
@@ -360,6 +404,10 @@ QString disableLogfile(const CommandContext &ctx)
 
 QString enableLogfile(const CommandContext &ctx)
 {
+    if (denyHostAction(ctx))
+    {
+        return {};
+    }
     if (!ctx.channel)
     {
         return {};
@@ -400,6 +448,10 @@ QString enableLogfile(const CommandContext &ctx)
 
 QString relaunchWithLogfile(const CommandContext &ctx)
 {
+    if (denyHostAction(ctx))
+    {
+        return {};
+    }
     if (!ctx.channel)
     {
         return {};

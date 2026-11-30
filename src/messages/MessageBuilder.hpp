@@ -166,6 +166,7 @@ public:
                                 ChannelChatters *chatters = nullptr);
 
     void appendEmote(const EmotePtr &emote);
+    void recordEmoteSpan(qsizetype start, qsizetype length);
 
     MessageColor textColor() const;
 
@@ -268,6 +269,8 @@ private:
         bool hasBits = false;
         bool bitsStacked = false;
         int bitsLeft = 0;
+        EmotePtr cheerArtwork;
+        int cheerBits=0;
     };
     void addEmoji(const EmotePtr &emote);
     void addTextOrEmote(TextState &state, QString string);

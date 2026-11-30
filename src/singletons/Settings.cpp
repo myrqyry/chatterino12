@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "singletons/Settings.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/Args.hpp"
@@ -1111,7 +1112,8 @@ Settings::Settings(const Modes &modes, const Args &args,
                 }
                 assert(false);
                 return makeUnexpected("Unknown error");
-            });
+            }, args.embeddedInHost ? backup::LoadPolicy::EmbeddedHost
+                                   : backup::LoadPolicy::Standalone);
     }
 
     settingsInstance->setBackupEnabled(true);
@@ -1154,12 +1156,15 @@ Settings::Settings(const Modes &modes, const Args &args,
     instance_ = this;
 
 #ifdef USEWINSDK
-    this->autorun = isRegisteredForStartup();
-    this->autorun.connect(
-        [](bool autorun) {
-            setRegisteredForStartup(autorun);
-        },
-        false);
+    if (!args.embeddedInHost)
+    {
+        this->autorun = isRegisteredForStartup();
+        this->autorun.connect(
+            [](bool autorun) {
+                setRegisteredForStartup(autorun);
+            },
+            false);
+    }
 #endif
 
     // migration for `/emotes/showUnlistedEmotes` -> `/emotes/showUnlistedSevenTVEmotes`

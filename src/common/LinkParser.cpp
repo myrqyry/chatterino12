@@ -24,7 +24,7 @@ using TldSet = std::set<QString, QCompareCaseInsensitive>;
 TldSet &tlds()
 {
     static TldSet tlds = [] {
-        QFile file(QStringLiteral(":/tlds.txt"));
+        QFile file(QStringLiteral(":/chatterino7/tlds.txt"));
         bool ok = file.open(QFile::ReadOnly);
         if (!ok)
         {

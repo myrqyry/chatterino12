@@ -27,7 +27,7 @@ namespace chatterino::highlights {
 struct UserHighlight {
     static constexpr QStringView TYPE = u"user";
     static constexpr QStringView TYPE_NAME = u"User";
-    static constexpr QStringView ICON_RESOURCE = u":/settings/accounts.svg";
+    static constexpr QStringView ICON_RESOURCE = u":/chatterino7/settings/accounts.svg";
 
     static constexpr bool ENABLED_BY_DEFAULT = true;
     static constexpr bool SHOW_IN_MENTIONS_DEFAULT = true;

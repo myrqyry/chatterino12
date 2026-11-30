@@ -49,6 +49,7 @@ public:
 
         /// Override the default stylesheet & user-specificed theme with our settings.qss stylesheet
         UseSettingsStylesheet = 1 << 11,
+        EmbeddedWidget = 1 << 12,
     };
 
     explicit BaseWindow(FlagsEnum<Flags> flags_ = None,
@@ -60,6 +61,7 @@ public:
 
     QWidget *getLayoutContainer();
     bool hasCustomWindowFrame() const;
+    bool isEmbeddedWidget() const { return this->flags_.has(EmbeddedWidget); }
 
     template <typename T>
     T *addTitleBarButton(std::function<void()> onClicked, auto &&...args)

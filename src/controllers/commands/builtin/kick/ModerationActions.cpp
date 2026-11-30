@@ -5,6 +5,7 @@
 #include "providers/kick/KickChannel.hpp"
 #include "util/Helpers.hpp"
 
+#include <QStringBuilder>
 #include <QString>
 
 namespace {

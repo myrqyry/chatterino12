@@ -126,3 +126,52 @@ aqtinstall.log
 # sccache (CI)
 .sccache
 .ccache
+
+# Native OBS module: generated builds, packages and local diagnostics
+/build-obs*/
+/cmake-build-*/
+/out/
+/dist/
+/artifacts/
+/test-results/
+/smoke-results/
+*.log
+*.core
+*.dmp
+*.pdb
+*.dSYM/
+*.ninja
+.ninja_*
+*.pyc
+/.venv/
+/venv/
+
+# Local OBS / portable Chatterino data (never commit account state)
+/Settings/
+/Cache/
+/Logs/
+/Crashes/
+/Avatars/
+/Dictionaries/
+/Themes/
+/Plugins/
+/Misc/
+/obs-studio/
+/plugin_config/
+/portable/
+/enable-experimental
+/accounts.json
+/window-layout.json
+*.json.bkp-*
+*.json.tmp
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local event stream access capability (never publish)
+chat-event-bridge.json

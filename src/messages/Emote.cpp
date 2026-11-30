@@ -16,8 +16,8 @@ using namespace literals;
 
 bool operator==(const Emote &a, const Emote &b)
 {
-    return std::tie(a.homePage, a.name, a.tooltip, a.images) ==
-           std::tie(b.homePage, b.name, b.tooltip, b.images);
+    return std::tie(a.homePage, a.name, a.tooltip, a.images, a.zeroWidth, a.modifierFlags, a.id, a.author) ==
+           std::tie(b.homePage, b.name, b.tooltip, b.images, b.zeroWidth, b.modifierFlags, b.id, b.author);
 }
 
 QJsonObject Emote::toJson() const
@@ -35,6 +35,8 @@ QJsonObject Emote::toJson() const
     {
         obj["zeroWidth"_L1] = this->zeroWidth;
     }
+    if (this->modifierFlags)
+        obj["modifierFlags"] = static_cast<qint64>(*this->modifierFlags);
     if (!this->id.string.isEmpty())
     {
         obj["id"_L1] = this->id.string;

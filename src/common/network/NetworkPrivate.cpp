@@ -38,7 +38,7 @@ void runCallback(bool concurrent, auto &&fn)
 {
     if (concurrent)
     {
-        std::ignore = QtConcurrent::run(std::forward<decltype(fn)>(fn));
+        AsyncRuntime::background(std::forward<decltype(fn)>(fn));
     }
     else
     {
@@ -50,15 +50,7 @@ void loadUncached(std::shared_ptr<NetworkData> &&data)
 {
     DebugCount::increase(DebugObject::HTTPRequestStarted);
 
-    NetworkRequester requester;
-    auto *worker = new NetworkTask(std::move(data));
-
-    worker->moveToThread(NetworkManager::workerThread);
-
-    QObject::connect(&requester, &NetworkRequester::requestUrl, worker,
-                     &NetworkTask::run);
-
-    requester.requestUrl();
+    NetworkManager::submit(std::move(data));
 }
 
 void loadCached(std::shared_ptr<NetworkData> &&data)
@@ -236,7 +228,7 @@ void load(std::shared_ptr<NetworkData> &&data)
 {
     if (data->cache)
     {
-        std::ignore = QtConcurrent::run([data = std::move(data)]() mutable {
+        AsyncRuntime::background([data = std::move(data)]() mutable {
             loadCached(std::move(data));
         });
     }

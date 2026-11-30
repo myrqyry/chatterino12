@@ -29,7 +29,7 @@ namespace chatterino::highlights {
 struct FilterHighlight {
     static constexpr QStringView TYPE = u"filter";
     static constexpr QStringView TYPE_NAME = u"Filter";
-    static constexpr QStringView ICON_RESOURCE = u":/settings/filters.svg";
+    static constexpr QStringView ICON_RESOURCE = u":/chatterino7/settings/filters.svg";
     static constexpr QStringView DESCRIPTION =
         u"Filters allow you to create more complex "
         "highlights.<br />See <a "

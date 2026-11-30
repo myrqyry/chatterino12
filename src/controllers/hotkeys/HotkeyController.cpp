@@ -4,6 +4,8 @@
 
 #include "controllers/hotkeys/HotkeyController.hpp"
 
+#include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/Hotkey.hpp"
 #include "controllers/hotkeys/HotkeyCategory.hpp"
@@ -102,9 +104,12 @@ std::vector<QShortcut *> HotkeyController::shortcutsForCategory(
     QWidget *parent)
 {
     std::vector<QShortcut *> output;
+    auto *app = tryGetApp();
+    const bool hosted = app && app->getArgs().embeddedInHost;
     for (const auto &hotkey : this->hotkeys_)
     {
-        if (hotkey->category() != category)
+        if (hotkey->category() != category ||
+            (hosted && hotkey->action() == "quit"))
         {
             continue;
         }
@@ -124,7 +129,13 @@ std::vector<QShortcut *> HotkeyController::shortcutsForCategory(
         }
         auto createShortcutFromKeySeq = [&](QKeySequence qs) {
             auto *s = new QShortcut(qs, parent);
-            s->setContext(hotkey->getContext());
+            auto context = hotkey->getContext();
+            if (auto *app = tryGetApp(); app && app->getArgs().embeddedInHost &&
+                context == Qt::WindowShortcut)
+            {
+                context = Qt::WidgetWithChildrenShortcut;
+            }
+            s->setContext(context);
             auto functionPointer = target->second;
             QObject::connect(s, &QShortcut::activated, parent,
                              [functionPointer, hotkey, this]() {
@@ -652,6 +663,9 @@ QKeySequence HotkeyController::getDisplaySequence(
     HotkeyCategory category, const QString &action,
     const std::optional<std::vector<QString>> &arguments) const
 {
+    if (auto *app = tryGetApp();
+        app && app->getArgs().embeddedInHost && action == "quit")
+        return {};
     const auto &found = this->findLike(category, action, arguments);
     if (found != nullptr)
     {

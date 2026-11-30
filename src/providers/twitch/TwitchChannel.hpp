@@ -412,13 +412,13 @@ public:
      * Fetches the currently pinned message for this channel via the Helix API.
      * Only has effect when the local user has moderator privileges.
      */
-    void refreshPinnedMessage();
+    void refreshPinnedMessage(bool announce = false, bool observationsOnly = false);
 
     /**
      * Clears the pinned message for this channel immediately (e.g. on unpin
      * PubSub event).
      */
-    void clearPinnedMessage();
+    void clearPinnedMessage(bool announce = false);
 
     /// Returns the currently pinned message, or null if none is pinned.
     const HelixPinnedChatMessage *getPinnedMessage() const;
@@ -672,6 +672,7 @@ private:
     /// Incremented before each getPinnedChatMessage request so that stale
     /// responses from earlier requests are discarded.
     uint64_t pinnedMessageRequestId_ = 0;
+    bool pinnedMessageObserved_ = false;
 
     friend class TwitchIrcServer;
     friend class MessageBuilder;

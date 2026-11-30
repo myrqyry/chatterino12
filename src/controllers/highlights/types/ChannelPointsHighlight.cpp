@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/ChannelPointsHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -34,7 +35,7 @@ QDebug operator<<(QDebug dbg, const ChannelPointsHighlight &v)
 {
     dbg.nospace() << "ChannelPointsHighlight("       //
                   << "name:" << v.name               //
-                  << ',' << "enabled:" << v.enabled  //
+                  << ',' << "enabled:" << debugOptional(v.enabled)  //
                   << ',' << "outcome:" << v.outcome  //
                   << ')';
 

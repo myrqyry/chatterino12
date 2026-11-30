@@ -104,7 +104,7 @@ private:
                 {
                     continue;
                 }
-                qCWarning(chatterinoHTTP) << ec.what();
+                qCWarning(chatterinoHTTP) << QUtf8StringView(ec.what());
                 this->socket->abort();
                 return;
             }
@@ -138,7 +138,7 @@ private:
 
                 if (ec)
                 {
-                    qCWarning(chatterinoHTTP) << ec.what();
+                    qCWarning(chatterinoHTTP) << QUtf8StringView(ec.what());
                 }
 
                 if (ec || !keepAlive)

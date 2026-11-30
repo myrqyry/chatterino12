@@ -1,6 +1,9 @@
+#include "util/ChatEventObserver.hpp"
+#include "obs/KickEvent.hpp"
 #include "providers/kick/KickChatServer.hpp"
 
 #include "Application.hpp"
+#include "util/Helpers.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "messages/MessageBuilder.hpp"
@@ -94,7 +97,7 @@ std::shared_ptr<KickChannel> KickChatServer::findBySlug(
     QString searchString = slug.toLower();
     if (searchString.startsWith('#'))
     {
-        searchString.removeFirst();
+        removeFirstQS(searchString);
     }
     auto it = this->channelsBySlug.find(searchString);
     if (it != this->channelsBySlug.end())
@@ -241,6 +244,10 @@ bool KickChatServer::onAppEvent(uint64_t roomID, uint64_t channelID,
         return true;  // technically it's handled, we just don't have a channel
     }
 
+    if(ChatEventObserver::hasStructured())
+        ChatEventObserver::emitStructured(*channel,obschat::kickEvent(
+            channel->getName(),channel->channelID()?QString::number(channel->channelID()):QString{},
+            event,data,QDateTime::currentMSecsSinceEpoch()));
     (this->*fn)(channel.get(), data);
     return true;
 }
@@ -316,6 +323,7 @@ void KickChatServer::onMessageDeleted(KickChannel *channel,
                                       BoostJsonObject data)
 {
     auto messageID = data["message"]["id"].toQString();
+    ChatEventObserver::emitEvent(*channel, "delete", {}, messageID);
     auto msg = channel->findMessageByID(messageID);
     if (!msg)
     {

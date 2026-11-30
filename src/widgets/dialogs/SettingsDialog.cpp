@@ -19,6 +19,7 @@
 #include "widgets/settingspages/ExternalToolsPage.hpp"
 #include "widgets/settingspages/FiltersPage.hpp"
 #include "widgets/settingspages/GeneralPage.hpp"
+#include "widgets/settingspages/HostSettingsPage.hpp"
 #include "widgets/settingspages/HighlightingPage.hpp"
 #include "widgets/settingspages/IgnoresPage.hpp"
 #include "widgets/settingspages/KeyboardSettingsPage.hpp"
@@ -47,16 +48,17 @@ SettingsDialog::SettingsDialog(QWidget *parent)
           parent)
 {
     this->setObjectName("SettingsDialog");
-    this->setWindowTitle("Chatterino Settings");
+    this->setWindowTitle(getApp()->getArgs().embeddedInHost ? "Chatterino12 Settings" : "Chatterino Settings");
     this->setWindowRole(u"chatterino.settings"_s);
     // Disable the ? button in the titlebar until we decide to use it
     this->setWindowFlags(this->windowFlags() &
                          ~Qt::WindowContextHelpButtonHint);
 
-    this->resize(915, 600);
+    this->resize(getApp()->getArgs().embeddedInHost ? QSize(760, 500) : QSize(915, 600));
 
     this->initUi();
     this->addTabs();
+    if (hostPage_) showFullPreferences(false);
 
     this->addShortcuts();
     this->signalHolder_.managedConnect(getApp()->getHotkeys()->onItemsUpdated,
@@ -116,7 +118,7 @@ void SettingsDialog::initUi()
     this->setSearchPlaceholderText();
     edit->setClearButtonEnabled(true);
     edit->findChild<QAbstractButton *>()->setIcon(
-        QPixmap(":/buttons/clearSearch.png"));
+        QPixmap(":/chatterino7/buttons/clearSearch.png"));
     this->ui_.search->installEventFilter(this);
 
     QObject::connect(edit.getElement(), &QLineEdit::textChanged, this,
@@ -133,7 +135,7 @@ void SettingsDialog::initUi()
         .withoutMargin()
         .assign(&this->ui_.tabContainer);
     this->ui_.tabContainerContainer->setFixedWidth(
-        static_cast<int>(150 * this->dpi_));
+        static_cast<int>((getApp()->getArgs().embeddedInHost ? 132 : 150) * this->dpi_));
 
     // right side (pages)
     centerBox.emplace<QStackedLayout>()
@@ -142,9 +144,19 @@ void SettingsDialog::initUi()
 
     this->ui_.pageStack->setContentsMargins(0, 0, 0, 0);
 
-    outerBox->addSpacing(12);
+    outerBox->addSpacing(getApp()->getArgs().embeddedInHost ? 6 : 12);
 
     // BOTTOM
+    if (getApp()->getArgs().embeddedInHost && HostSettingsPage::factory)
+    {
+        auto row = outerBox.emplace<QHBoxLayout>().withoutMargin();
+        ui_.fullButton = row.emplace<QPushButton>("Full Chatterino settings").getElement();
+        ui_.fullButton->setObjectName("fullChatterinoSettings");
+        row->addStretch();
+        connect(ui_.fullButton, &QPushButton::clicked, this, [this] {
+            showFullPreferences(!fullPreferences_);
+        });
+    }
     auto buttons = outerBox.emplace<QDialogButtonBox>(Qt::Horizontal);
     {
         this->ui_.okButton =
@@ -165,6 +177,7 @@ void SettingsDialog::initUi()
 
 void SettingsDialog::filterElements(const QString &text)
 {
+    if (hostPage_ && !fullPreferences_) return;
     // filter elements and hide pages
     for (auto &&tab : this->tabs_)
     {
@@ -198,7 +211,7 @@ void SettingsDialog::filterElements(const QString &text)
         auto *item = this->ui_.tabContainer->itemAt(i);
         if (auto *x = dynamic_cast<QSpacerItem *>(item); x)
         {
-            x->changeSize(10, shouldShowSpace ? 16 : 0);
+            x->changeSize(10, shouldShowSpace ? (getApp()->getArgs().embeddedInHost ? 8 : 16) : 0);
             shouldShowSpace = false;
         }
         else if (item->widget())
@@ -233,29 +246,56 @@ void SettingsDialog::addTabs()
     this->ui_.tabContainer->setSpacing(0);
     this->ui_.tabContainer->setContentsMargins(0, 20, 0, 20);
 
+    if (getApp()->getArgs().embeddedInHost && HostSettingsPage::factory)
+    {
+        hostPage_ = HostSettingsPage::factory();
+        if (hostPage_)
+            this->addTab([this]{ return hostPage_; }, "OBS integration",
+                ":/chatterino7/settings/about.svg", SettingsTabId::HostIntegration);
+    }
     // Constructors are wrapped in std::function to remove some strain from first time loading.
 
     // clang-format off
-    this->addTab([]{return new GeneralPage;},          "General",        ":/settings/about.svg", SettingsTabId::General);
-    this->ui_.tabContainer->addSpacing(16);
-    this->addTab([]{return new AccountsPage;},         "Accounts",       ":/settings/accounts.svg", SettingsTabId::Accounts);
-    this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/settings/accounts.svg");
-    this->ui_.tabContainer->addSpacing(16);
-    this->addTab([]{return new CommandPage;},          "Commands",       ":/settings/commands.svg");
-    this->addTab([]{return new HighlightingPage;},     "Highlights",     ":/settings/notifications.svg", SettingsTabId::Highlights);
-    this->addTab([]{return new IgnoresPage;},          "Ignores",        ":/settings/ignore.svg");
-    this->addTab([]{return new FiltersPage;},          "Filters",        ":/settings/filters.svg");
-    this->ui_.tabContainer->addSpacing(16);
-    this->addTab([]{return new KeyboardSettingsPage;}, "Hotkeys",        ":/settings/keybinds.svg");
-    this->addTab([]{return new ModerationPage;},       "Moderation",     ":/settings/moderation.svg", SettingsTabId::Moderation);
-    this->addTab([]{return new NotificationPage;},     "Live Notifications",  ":/settings/notification2.svg");
-    this->addTab([]{return new ExternalToolsPage;},    "External tools", ":/settings/externaltools.svg");
+    this->addTab([]{return new GeneralPage;},          "General",        ":/chatterino7/settings/about.svg", SettingsTabId::General);
+    this->ui_.tabContainer->addSpacing(getApp()->getArgs().embeddedInHost ? 8 : 16);
+    this->addTab([]{return new AccountsPage;},         "Accounts",       ":/chatterino7/settings/accounts.svg", SettingsTabId::Accounts);
+    this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/chatterino7/settings/accounts.svg");
+    this->ui_.tabContainer->addSpacing(getApp()->getArgs().embeddedInHost ? 8 : 16);
+    this->addTab([]{return new CommandPage;},          "Commands",       ":/chatterino7/settings/commands.svg");
+    this->addTab([]{return new HighlightingPage;},     "Highlights",     ":/chatterino7/settings/notifications.svg", SettingsTabId::Highlights);
+    this->addTab([]{return new IgnoresPage;},          "Ignores",        ":/chatterino7/settings/ignore.svg");
+    this->addTab([]{return new FiltersPage;},          "Filters",        ":/chatterino7/settings/filters.svg");
+    this->ui_.tabContainer->addSpacing(getApp()->getArgs().embeddedInHost ? 8 : 16);
+    this->addTab([]{return new KeyboardSettingsPage;}, "Hotkeys",        ":/chatterino7/settings/keybinds.svg");
+    this->addTab([]{return new ModerationPage;},       "Moderation",     ":/chatterino7/settings/moderation.svg", SettingsTabId::Moderation);
+    this->addTab([]{return new NotificationPage;},     "Live Notifications",  ":/chatterino7/settings/notification2.svg");
+    this->addTab([]{return new ExternalToolsPage;},    "External tools", ":/chatterino7/settings/externaltools.svg");
 #ifdef CHATTERINO_HAVE_PLUGINS
-    this->addTab([]{return new PluginsPage;},          "Plugins",        ":/settings/plugins.svg");
+    this->addTab([]{return new PluginsPage;},          "Plugins",        ":/chatterino7/settings/plugins.svg");
 #endif
     this->ui_.tabContainer->addStretch(1);
-    this->addTab([]{return new AboutPage;},            "About",          ":/settings/about.svg", SettingsTabId::About, Qt::AlignBottom);
+    this->addTab([]{return new AboutPage;},            "About",          ":/chatterino7/settings/about.svg", SettingsTabId::About, Qt::AlignBottom);
     // clang-format on
+}
+
+void SettingsDialog::showFullPreferences(bool full)
+{
+    if (!hostPage_) return;
+    fullPreferences_ = full;
+    ui_.tabContainerContainer->setVisible(full);
+    ui_.search->clear();
+    ui_.search->setVisible(full);
+    if (ui_.fullButton)
+        ui_.fullButton->setText(full ? "Back to OBS settings" : "Full Chatterino settings");
+    if (full)
+    {
+        // A search in the full view may have hidden navigation entries.
+        // Restoring the view must restore them even when the query is empty.
+        filterElements(QString());
+        for (auto *tab : tabs_)
+            if (tab->id() != SettingsTabId::HostIntegration) tab->page()->onShow();
+    }
+    selectTab(full ? SettingsTabId::General : SettingsTabId::HostIntegration);
 }
 
 void SettingsDialog::addTab(std::function<SettingsPage *()> page,
@@ -264,7 +304,7 @@ void SettingsDialog::addTab(std::function<SettingsPage *()> page,
 {
     auto *tab =
         new SettingsDialogTab(this, std::move(page), name, iconPath, id);
-    tab->setFixedHeight(static_cast<int>(30 * this->dpi_));
+    tab->setFixedHeight(static_cast<int>((getApp()->getArgs().embeddedInHost ? 22 : 30) * this->dpi_));
 
     this->ui_.tabContainer->addWidget(tab, 0, alignment);
     this->tabs_.push_back(tab);
@@ -295,11 +335,11 @@ void SettingsDialog::selectTab(SettingsDialogTab *tab, bool byUser)
     if (this->selectedTab_ != nullptr)
     {
         this->selectedTab_->setSelected(false);
-        this->selectedTab_->setStyleSheet("color: #FFF");
+        if (!getApp()->getArgs().embeddedInHost) this->selectedTab_->setStyleSheet("color: #FFF");
     }
 
     tab->setSelected(true);
-    tab->setStyleSheet(
+    if (!getApp()->getArgs().embeddedInHost) tab->setStyleSheet(
         "background: #222; color: #4FC3F7;"  // Should this be same as accent color?
         "/*border: 1px solid #555; border-right: none;*/");
     this->selectedTab_ = tab;
@@ -339,17 +379,22 @@ void SettingsDialog::showDialog(QWidget *parent,
                                 SettingsDialogPreference preferredTab)
 {
     static QPointer<SettingsDialog> instance;
-    if (instance)
+    const bool alreadyOpen = instance && instance->isVisible();
+    if (!instance)
+        instance = new SettingsDialog(parent);
+    if (!alreadyOpen || !instance->hostPage_)
     {
         instance->refresh();
+        getSettings()->saveSnapshot();
     }
-    else
+    if (instance->hostPage_)
     {
-        instance = new SettingsDialog(parent);
+        if (preferredTab == SettingsDialogPreference::HostIntegration ||
+            (!alreadyOpen && preferredTab == SettingsDialogPreference::NoPreference))
+            instance->showFullPreferences(false);
+        else if (preferredTab != SettingsDialogPreference::NoPreference)
+            instance->showFullPreferences(true);
     }
-
-    // Resets the cancel button.
-    getSettings()->saveSnapshot();
 
     switch (preferredTab)
     {
@@ -398,6 +443,12 @@ void SettingsDialog::showDialog(QWidget *parent,
 
 void SettingsDialog::refresh()
 {
+    // Keep the compact host entry inexpensive and preserve the draft.
+    if (hostPage_ && !fullPreferences_)
+    {
+        hostPage_->onShow();
+        return;
+    }
     // Updates tabs.
     for (auto *tab : this->tabs_)
     {
@@ -413,12 +464,12 @@ void SettingsDialog::scaleChangedEvent(float newScale)
 
     for (SettingsDialogTab *tab : this->tabs_)
     {
-        tab->setFixedHeight(30);
+        tab->setFixedHeight(getApp()->getArgs().embeddedInHost ? 22 : 30);
     }
 
     if (this->ui_.tabContainerContainer)
     {
-        this->ui_.tabContainerContainer->setFixedWidth(150);
+        this->ui_.tabContainerContainer->setFixedWidth(getApp()->getArgs().embeddedInHost ? 132 : 150);
     }
 }
 
@@ -431,6 +482,11 @@ void SettingsDialog::showEvent(QShowEvent *e)
 ///// Widget creation helpers
 void SettingsDialog::onOkClicked()
 {
+    if (hostPage_ && hostPage_->commit && !hostPage_->commit())
+    {
+        showFullPreferences(false);
+        return;
+    }
     if (!getApp()->getArgs().dontSaveSettings)
     {
         getApp()->getCommands()->save();
@@ -443,6 +499,7 @@ void SettingsDialog::onOkClicked()
 
 void SettingsDialog::onCancelClicked()
 {
+    if (hostPage_ && hostPage_->discard) hostPage_->discard();
     getSettings()->restoreSnapshot();
 
     this->close();

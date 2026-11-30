@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/chatterino/ChatterinoBadges.hpp"
+#include <QStringBuilder>
 
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"

@@ -101,7 +101,7 @@ void initQt(const Args &args)
     QApplication::setStyle(QStyleFactory::create("Fusion"));
 
 #ifndef Q_OS_MAC
-    QApplication::setWindowIcon(QIcon(":/icon.ico"));
+    QApplication::setWindowIcon(QIcon(":/chatterino7/icon.ico"));
 #endif
 
 #ifdef Q_OS_MAC

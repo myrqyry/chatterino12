@@ -27,7 +27,7 @@ namespace chatterino::highlights {
 struct MessageHighlight {
     static constexpr QStringView TYPE = u"message";
     static constexpr QStringView TYPE_NAME = u"Message";
-    static constexpr QStringView ICON_RESOURCE = u":/buttons/text.svg";
+    static constexpr QStringView ICON_RESOURCE = u":/chatterino7/buttons/text.svg";
 
     static constexpr bool ENABLED_BY_DEFAULT = true;
     static constexpr bool SHOW_IN_MENTIONS_DEFAULT = true;

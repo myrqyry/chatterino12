@@ -1,6 +1,7 @@
 #include "providers/kick/KickBadges.hpp"
 
 #include "debug/AssertInGuiThread.hpp"
+#include <QStringBuilder>
 #include "util/QStringHash.hpp"
 
 #include <boost/unordered/unordered_flat_map.hpp>
@@ -122,9 +123,9 @@ std::vector<std::pair<unsigned, ImageSet>> makeGiftFixpoints()
         vec.emplace_back(
             count,
             ImageSet{
-                Image::fromUrl({u":/kick/badges/gift-" % numStr % u"-18.webp"},
+                Image::fromUrl({u":/chatterino7/kick/badges/gift-" % numStr % u"-18.webp"},
                                1.0, {18, 18}),
-                Image::fromUrl({u":/kick/badges/gift-" % numStr % u"-36.webp"},
+                Image::fromUrl({u":/chatterino7/kick/badges/gift-" % numStr % u"-36.webp"},
                                .5, {36, 36}),
             });
     };
@@ -195,10 +196,10 @@ std::pair<EmotePtr, MessageElementFlag> KickBadges::lookup(
             .images =
                 ImageSet{
                     Image::fromUrl(
-                        {u":/kick/badges/" % data.pathSegment % u"-18.webp"},
+                        {u":/chatterino7/kick/badges/" % data.pathSegment % u"-18.webp"},
                         1.0, {18, 18}),
                     Image::fromUrl(
-                        {u":/kick/badges/" % data.pathSegment % u"-36.webp"},
+                        {u":/chatterino7/kick/badges/" % data.pathSegment % u"-36.webp"},
                         .5, {36, 36}),
                 },
             .tooltip = Tooltip{data.friendlyName},

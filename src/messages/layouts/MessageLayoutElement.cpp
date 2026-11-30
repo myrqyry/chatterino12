@@ -6,6 +6,8 @@
 
 #include "Application.hpp"
 #include "messages/Emote.hpp"
+#include "controllers/emotes/EmoteController.hpp"
+#include "singletons/helper/GifTimer.hpp"
 #include "messages/Image.hpp"
 #include "messages/layouts/MessageLayoutContext.hpp"
 #include "messages/MessageElement.hpp"
@@ -22,6 +24,10 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPixmapCache>
+#include <QImage>
+#include <cmath>
+#include <numbers>
 
 namespace {
 
@@ -32,6 +38,109 @@ void alignRectBottomCenter(QRectF &rect, const QRectF &reference)
     QPointF newCenter(reference.center().x(),
                       reference.bottom() - (rect.height() / 2.0));
     rect.moveCenter(newCenter);
+}
+
+// FFZ effect flags, as documented by the provider. Unknown flags remain
+// metadata; the native renderer only interprets the known effects.
+constexpr uint32_t FlipX=2,FlipY=4,GrowX=8,Rainbow=2048,HyperRed=4096,
+                   HyperShake=8192,Cursed=16384,Jam=32768,Bounce=65536;
+constexpr uint32_t AnimatedEffects=Rainbow|HyperShake|Jam|Bounce;
+
+uint32_t layerEffects(const chatterino::MessageElement &creator)
+{
+    auto *element=dynamic_cast<const chatterino::LayeredEmoteElement *>(&creator);
+    uint32_t flags=0;
+    if(element)
+        for(const auto &layer:element->getEmotes())flags|=layer.ptr->modifierFlags.value_or(0);
+    return flags;
+}
+
+bool animatedEffects(uint32_t flags)
+{
+    return (flags&AnimatedEffects) && chatterino::getSettings()->animateEmotes;
+}
+
+// Use the existing GIF clock: pause/focus policy and repaint scheduling
+// remain owned by Chatterino, rather than another timer per message.
+unsigned long effectTime()
+{
+    auto *app=chatterino::tryGetApp();
+    return app?app->getEmotes()->getGIFTimer()->position():0;
+}
+
+// Compose transforms on the entire stack and restore painter state even
+// on an early return. Motion stays inside the reserved layout rectangle.
+class LayerTransform
+{
+public:
+    LayerTransform(QPainter &painter,uint32_t flags,const QRectF &rect,
+                   unsigned long ms,bool animate):painter_(painter)
+    {
+        if(!(flags&(FlipX|FlipY|GrowX)) && !(animate&&(flags&AnimatedEffects)))return;
+        active_=true;painter_.save();
+        painter_.setClipRect(rect,Qt::IntersectClip);
+        painter_.translate(rect.center());
+        painter_.scale((flags&FlipX?-1.0:1.0)*(flags&GrowX?2.0:1.0),flags&FlipY?-1.0:1.0);
+        if(animate)
+        {
+            auto phase=[ms](unsigned long period){return 2.0*std::numbers::pi*double(ms%period)/period;};
+            if(flags&HyperShake){painter_.translate(std::sin(phase(110)),std::cos(phase(110)));painter_.rotate(2*std::sin(phase(110)));}
+            if(flags&Jam)painter_.rotate(10*std::sin(phase(520)));
+            if(flags&Bounce){
+                const auto t=double(ms%640)/640.0;
+                const auto squash=std::abs(std::sin(2*std::numbers::pi*t));
+                painter_.scale(t>=0.4&&t<0.8?-1.0:1.0,1.0-0.30*squash);
+            }
+        }
+        painter_.translate(-rect.center());
+    }
+    ~LayerTransform(){if(active_)painter_.restore();}
+private:
+    QPainter &painter_;
+    bool active_=false;
+};
+
+// Cache bounded color-effect variants through Qt's existing pixmap cache.
+// No per-message timer or unbounded frame cache. Color transforms are native
+// approximations of FFZ's browser CSS effects, not CSS pixel emulation.
+QPixmap effectPixmap(const QPixmap &source,uint32_t flags,unsigned long ms)
+{
+    const auto effects=flags&(Rainbow|HyperRed|Cursed);
+    if(!effects)return source;
+    const int phase=(effects&Rainbow)?int((ms%2200)*24/2200):0;
+    const auto key=QString("c7-ffz-%1-%2-%3").arg(source.cacheKey()).arg(effects).arg(phase);
+    QPixmap cached;
+    if(QPixmapCache::find(key,&cached))return cached;
+    auto image=source.toImage();
+    if(image.width()>256||image.height()>256)image=image.scaled(256,256,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+    image=image.convertToFormat(QImage::Format_ARGB32);
+    for(int y=0;y<image.height();++y)
+    {
+        auto *line=reinterpret_cast<QRgb *>(image.scanLine(y));
+        for(int x=0;x<image.width();++x)
+        {
+            QColor color=QColor::fromRgba(line[x]);
+            if(effects&Rainbow)
+            {
+                auto hue=color.hsvHueF();
+                if(hue>=0)color.setHsvF(std::fmod(hue+phase/24.0,1.0),color.hsvSaturationF(),color.valueF(),color.alphaF());
+            }
+            if(effects&HyperRed)
+            {
+                int gray=qGray(color.rgb());
+                color.setRgb(std::min(255,gray*2),gray/5,gray/5,color.alpha());
+            }
+            if(effects&Cursed)
+            {
+                int gray=qBound(0,int((qGray(color.rgb())-128)*2.35+128)*78/100,255);
+                color.setRgb(gray,gray,gray,color.alpha());
+            }
+            line[x]=color.rgba();
+        }
+    }
+    auto pixmap=QPixmap::fromImage(image);
+    QPixmapCache::insert(key,pixmap);
+    return pixmap;
 }
 
 }  // namespace
@@ -285,6 +394,9 @@ void LayeredImageLayoutElement::paint(QPainter &painter,
                                       const MessageColors & /*messageColors*/)
 {
     auto fullRect = QRectF(this->getRect());
+    const auto flags=layerEffects(this->getCreator());
+    if(animatedEffects(flags))return;
+    LayerTransform transform(painter,flags,fullRect,0,false);
 
     for (size_t i = 0; i < this->images_.size(); ++i)
     {
@@ -312,7 +424,7 @@ void LayeredImageLayoutElement::paint(QPainter &painter,
             QRectF destRect(0, 0, size.width(), size.height());
             alignRectBottomCenter(destRect, fullRect);
 
-            painter.drawPixmap(destRect, *pixmap, QRectF());
+            painter.drawPixmap(destRect, effectPixmap(*pixmap,flags,0), QRectF());
         }
     }
 }
@@ -321,7 +433,11 @@ bool LayeredImageLayoutElement::paintAnimated(QPainter &painter, qreal yOffset)
 {
     auto fullRect = QRectF(this->getRect());
     fullRect.moveTop(fullRect.y() + yOffset);
-    bool animatedFlag = false;
+    const auto flags=layerEffects(this->getCreator());
+    const bool animate=animatedEffects(flags);
+    const auto ms=animate?effectTime():0;
+    LayerTransform transform(painter,flags,fullRect,ms,animate);
+    bool animatedFlag = animate;
 
     for (size_t i = 0; i < this->images_.size(); ++i)
     {
@@ -344,7 +460,7 @@ bool LayeredImageLayoutElement::paintAnimated(QPainter &painter, qreal yOffset)
                 QRectF destRect(0, 0, size.width(), size.height());
                 alignRectBottomCenter(destRect, fullRect);
 
-                painter.drawPixmap(destRect, *pixmap, QRectF());
+                painter.drawPixmap(destRect, effectPixmap(*pixmap,flags,ms), QRectF());
                 animatedFlag = true;
             }
         }

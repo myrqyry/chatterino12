@@ -17,7 +17,7 @@
 namespace chatterino {
 
 NewTabItem::NewTabItem(Window *window_, const QString &channelName)
-    : AbstractSwitcherItem(QIcon(":/switcher/plus.svg"))
+    : AbstractSwitcherItem(QIcon(":/chatterino7/switcher/plus.svg"))
     , channelName_(channelName)
     , text_(QString(TEXT_FORMAT).arg(channelName))
     , window(window_)

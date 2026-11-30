@@ -459,7 +459,7 @@ EmotePtr TwitchEmotes::getOrCreateEmote(const EmoteId &id,
     auto cache = this->twitchEmotesCache_.access();
     auto shared = (*cache)[id].lock();
 
-    if (!shared)
+    if (!shared || shared->name.string != name || shared->id.string != id.string)
     {
         auto baseSize = getEmoteExpectedBaseSize(id);
         auto emote3xScaleFactor = getEmote3xScaleFactor(id);
@@ -473,6 +473,7 @@ EmotePtr TwitchEmotes::getOrCreateEmote(const EmoteId &id,
                                    baseSize * (1.0 / emote3xScaleFactor)),
                 },
             .tooltip = Tooltip{name.toHtmlEscaped() + "<br>Twitch Emote"},
+            .id = id,
         });
     }
 

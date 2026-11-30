@@ -88,8 +88,20 @@ Notebook::Notebook(QWidget *parent)
 
     this->toggleTopMostAction_ = new QAction("Top most window", this);
     this->toggleTopMostAction_->setCheckable(true);
-    auto *window = dynamic_cast<BaseWindow *>(this->window());
-    if (window)
+    BaseWindow *window = nullptr;
+    for (auto *ancestor = this->parentWidget(); ancestor;
+         ancestor = ancestor->parentWidget())
+    {
+        if ((window = dynamic_cast<BaseWindow *>(ancestor)))
+        {
+            break;
+        }
+    }
+    if (window && window->isEmbeddedWidget())
+    {
+        this->toggleTopMostAction_->setEnabled(false);
+    }
+    else if (window)
     {
         auto updateTopMost = [this, window] {
             this->toggleTopMostAction_->setChecked(window->isTopMost());
@@ -757,7 +769,7 @@ void Notebook::setShowAddButton(bool value)
 
 void Notebook::resizeAddButton()
 {
-    int h = static_cast<int>((NOTEBOOK_TAB_HEIGHT - 1) * this->scale());
+    int h = static_cast<int>((notebookTabHeight() - 1) * this->scale());
     this->addButton_->setFixedSize(h, h);
 }
 
@@ -800,7 +812,7 @@ void Notebook::performLayout(bool animated)
     }
 
     const auto scale = this->scale();
-    const auto tabHeight = int(NOTEBOOK_TAB_HEIGHT * scale);
+    const auto tabHeight = int(notebookTabHeight() * scale);
     const auto spacing = static_cast<int>(2 * this->scale());
     const LayoutContext ctx{
         .left = spacing,
@@ -1257,6 +1269,21 @@ void Notebook::paintEvent(QPaintEvent *event)
     auto scale = this->scale();
 
     QPainter painter(this);
+    if (this->theme->hostStyle())
+    {
+        // The tab style already paints its selection underline. Avoid a
+        // second divider and the generic textured QWidget background.
+        QRect strip = this->rect();
+        switch (this->tabLocation_)
+        {
+            case NotebookTabLocation::Top: strip.setBottom(this->lineOffset_ + 1); break;
+            case NotebookTabLocation::Bottom: strip.setTop(this->lineOffset_); break;
+            case NotebookTabLocation::Left: strip.setRight(this->lineOffset_ + 1); break;
+            case NotebookTabLocation::Right: strip.setLeft(this->lineOffset_); break;
+        }
+        painter.fillRect(strip, this->theme->window.background);
+        return;
+    }
     if (this->tabLocation_ == NotebookTabLocation::Top ||
         this->tabLocation_ == NotebookTabLocation::Bottom)
     {
@@ -1271,14 +1298,14 @@ void Notebook::paintEvent(QPaintEvent *event)
         {
             if (this->tabLocation_ == NotebookTabLocation::Left)
             {
-                painter.fillRect(0, int(NOTEBOOK_TAB_HEIGHT * scale),
+                painter.fillRect(0, int(notebookTabHeight() * scale),
                                  this->lineOffset_, int(2 * scale),
                                  this->theme->tabs.dividerLine);
             }
             else
             {
                 painter.fillRect(this->lineOffset_,
-                                 int(NOTEBOOK_TAB_HEIGHT * scale),
+                                 int(notebookTabHeight() * scale),
                                  this->width() - this->lineOffset_,
                                  int(2 * scale), this->theme->tabs.dividerLine);
             }
@@ -1305,7 +1332,8 @@ void Notebook::addNotebookActionsToMenu(QMenu *menu)
 {
     menu->addAction(this->lockNotebookLayoutAction_);
 
-    menu->addAction(this->toggleTopMostAction_);
+    if (this->toggleTopMostAction_->isEnabled())
+        menu->addAction(this->toggleTopMostAction_);
 }
 
 NotebookTab *Notebook::getTabFromPage(QWidget *page)
@@ -1589,14 +1617,14 @@ void SplitNotebook::addCustomButtons()
 {
     // settings
     auto *settingsBtn = this->addCustomButton<SvgButton>(SvgButton::Src{
-        .dark = ":/buttons/settings-darkMode.svg",
-        .light = ":/buttons/settings-lightMode.svg",
+        .dark = ":/chatterino7/buttons/settings-darkMode.svg",
+        .light = ":/chatterino7/buttons/settings-lightMode.svg",
     });
 
     settingsBtn->setPadding({0, 0});
 
     // This is to ensure you can't lock yourself out of the settings
-    if (getApp()->getArgs().safeMode)
+    if (getApp()->getArgs().safeMode || getApp()->getArgs().embeddedInHost)
     {
         settingsBtn->setVisible(true);
     }
@@ -1619,17 +1647,20 @@ void SplitNotebook::addCustomButtons()
     }
 
     QObject::connect(settingsBtn, &Button::leftClicked, [this] {
-        getApp()->getWindows()->showSettingsDialog(this);
+        getApp()->getWindows()->showSettingsDialog(this,
+            getApp()->getArgs().embeddedInHost
+                ? SettingsDialogPreference::HostIntegration
+                : SettingsDialogPreference::NoPreference);
     });
 
     // account
     const SvgButton::Src normalAccountSrc{
-        .dark = ":/buttons/account-darkMode.svg",
-        .light = ":/buttons/account-lightMode.svg",
+        .dark = ":/chatterino7/buttons/account-darkMode.svg",
+        .light = ":/chatterino7/buttons/account-lightMode.svg",
     };
     const SvgButton::Src expiredAccountSrc{
-        .dark = ":/buttons/account-expired.svg",
-        .light = ":/buttons/account-expired.svg",
+        .dark = ":/chatterino7/buttons/account-expired.svg",
+        .light = ":/chatterino7/buttons/account-expired.svg",
     };
 
     auto *userBtn = this->addCustomButton<SvgButton>(normalAccountSrc);
@@ -1677,18 +1708,21 @@ void SplitNotebook::addCustomButtons()
             this->mapToGlobal(userBtn->rect().bottomRight()));
     });
 
-    // updates
-    auto *updateBtn = this->addCustomButton<SvgButton>(SvgButton::Src{
-        .dark = ":/buttons/update-darkMode.svg",
-        .light = ":/buttons/update-lightMode.svg",
-    });
+    // The plugin has no standalone updater.
+    if (!getApp()->getArgs().embeddedInHost)
+    {
+        auto *updateBtn = this->addCustomButton<SvgButton>(SvgButton::Src{
+            .dark = ":/chatterino7/buttons/update-darkMode.svg",
+            .light = ":/chatterino7/buttons/update-lightMode.svg",
+        });
 
-    initUpdateButton(
-        *updateBtn,
-        [this] {
-            this->performLayout(false);
-        },
-        this->signalHolder_);
+        initUpdateButton(
+            *updateBtn,
+            [this] {
+                this->performLayout(false);
+            },
+            this->signalHolder_);
+    }
 
     // streamer mode
     this->streamerModeIcon_ = this->addCustomButton<PixmapButton>();

@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "obs/ChatBridge.hpp"
+#include "widgets/dialogs/SettingsDialog.hpp"
+#include "widgets/Window.hpp"
+#include <QLineEdit>
+#include <QPushButton>
+#include "obs/KickEvent.hpp"
+#include "obs/TwitchEvent.hpp"
+#include "obs/TwitchRewards.hpp"
+#include "messages/MessageBuilder.hpp"
+#include "messages/layouts/MessageLayoutElement.hpp"
+#include "messages/layouts/MessageLayoutContext.hpp"
+#include "messages/layouts/MessageLayoutContainer.hpp"
+#include <QImage>
+#include <QPainter>
+#include "providers/seventv/eventapi/Dispatch.hpp"
+#include "providers/ffz/FfzEmotes.hpp"
+#include "providers/twitch/IrcMessageHandler.hpp"
+#include "providers/kick/KickMessageBuilder.hpp"
+#include "providers/kick/KickChannel.hpp"
+#include "util/VectorMessageSink.hpp"
+#include <boost/json/parse.hpp>
+#include "obs/DockContents.hpp"
+#include "common/Args.hpp"
+#include "common/Modes.hpp"
+#include "common/network/NetworkManager.hpp"
+#include "providers/IvrApi.hpp"
+#include "providers/twitch/api/Helix.hpp"
+#include "singletons/Paths.hpp"
+#include "singletons/Resources.hpp"
+#include "singletons/Settings.hpp"
+#include "singletons/Updates.hpp"
+#include "singletons/WindowManager.hpp"
+#include "util/AsyncRuntime.hpp"
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QTemporaryDir>
+#include <QThread>
+#include <iostream>
+#include <thread>
+#define CHECK(x) do { if (!(x)) { std::cerr << "FAILED: " #x "\n"; return 1; } } while (false)
+using namespace chatterino;
+using namespace chatterino::obschat;
+static bool until(auto condition)
+{
+    QElapsedTimer t;t.start();
+    while(t.elapsed()<3000){QCoreApplication::processEvents();if(condition())return true;QThread::msleep(1);}
+    return false;
+}
+struct Capture {
+    QList<QJsonObject> events;
+    QList<QString> results;
+};
+static void captureEvent(void *ctx,calldata_t *cd)
+{
+    auto *c=static_cast<Capture *>(ctx);
+    c->events.append(QJsonDocument::fromJson(calldata_string(cd,"json")).object());
+}
+static void captureResult(void *ctx,calldata_t *cd)
+{
+    auto *c=static_cast<Capture *>(ctx);
+    c->results.append(QString::fromUtf8(calldata_string(cd,"reason")));
+}
+int main(int argc,char **argv)
+{
+    QApplication host(argc,argv);
+    host.setQuitOnLastWindowClosed(false);
+    QTemporaryDir config;
+    CHECK(config.isValid());
+    const auto args=Args::forEmbeddedHost(config.path());
+    const Modes modes(args);
+    const Paths paths(args,modes);
+    Settings settings(modes,args,paths.settingsDirectory);
+    Updates updates(modes,paths,settings);
+    initResources();IvrApi::initialize();Helix::initialize();
+    AsyncRuntime::beginEmbedded();NetworkManager::init();
+    DockContents contents;
+    Application app(settings,paths,args,modes,updates);
+    app.getWindows()->setEmbeddedParent(&contents);
+    app.initialize(settings,paths);
+
+    // Native rendering: an asymmetric in-memory pixmap makes flips and
+    // width reservation observable without any CDN request.
+    {
+        QPixmap source(8,8);source.fill(Qt::red);
+        {QPainter p(&source);p.fillRect(4,0,4,8,Qt::blue);}
+        auto image=Image::fromResourcePixmap(source);
+        auto base=std::make_shared<Emote>();base->name={"Base"};base->images=ImageSet(image);
+        auto flip=std::make_shared<Emote>();flip->name={"Flip"};flip->zeroWidth=true;flip->modifierFlags=3u|8u;
+        settings.enableZeroWidthEmotes=true;
+        settings.emoteScale=1.0f;
+        MessageBuilder builder;
+        builder.appendEmote(base);builder.appendEmote(flip);
+        auto message=builder.release();
+        CHECK(message->elements.size()==1);
+        auto *layer=dynamic_cast<LayeredEmoteElement *>(message->elements.front().get());
+        CHECK(layer && layer->getEmotes().size()==2);
+        MessageColors colors;
+        MessageLayoutContainer layout;
+        layout.beginLayout(300,1,1,{});
+        const MessageLayoutContext ctx{colors,MessageElementFlag::Emote,300,1,1,nullptr,*message};
+        layer->addToContainer(layout,ctx);layout.endLayout();
+        MessageLayoutElement *element=nullptr;
+        for(int y=0;y<60&&!element;++y)for(int x=0;x<100&&!element;++x)element=layout.getElementAt({qreal(x),qreal(y)});
+        CHECK(element && element->getRect().width()==16);
+        QImage out(32,16,QImage::Format_ARGB32);out.fill(Qt::transparent);
+        element->setPosition({0,0});
+        {QPainter p(&out);element->paint(p,colors);CHECK(p.transform().isIdentity());}
+        CHECK(out.pixelColor(1,3)==QColor(Qt::blue));
+        CHECK(out.pixelColor(14,3)==QColor(Qt::red));
+        CHECK(out.pixelColor(17,3).alpha()==0);
+        auto cursed=std::make_shared<Emote>(*flip);cursed->modifierFlags=1u|16384u;
+        MessageBuilder curseBuilder;curseBuilder.appendEmote(base);curseBuilder.appendEmote(cursed);
+        auto curseMessage=curseBuilder.release();
+        auto *curseLayer=dynamic_cast<LayeredEmoteElement *>(curseMessage->elements.front().get());
+        LayeredImageLayoutElement curseLayout(*curseLayer,{image},{{8,8}},{8,8});
+        QImage gray(8,8,QImage::Format_ARGB32);gray.fill(Qt::transparent);
+        {QPainter p(&gray);static_cast<MessageLayoutElement &>(curseLayout).paint(p,colors);}
+        auto color=gray.pixelColor(1,3);
+        CHECK(color.red()==color.green() && color.green()==color.blue() && color.alpha()==255);
+        auto bounce=std::make_shared<Emote>(*flip);bounce->modifierFlags=1u|65536u;
+        MessageBuilder motionBuilder;motionBuilder.appendEmote(base);motionBuilder.appendEmote(bounce);
+        auto motionMessage=motionBuilder.release();
+        auto *motionLayer=dynamic_cast<LayeredEmoteElement *>(motionMessage->elements.front().get());
+        LayeredImageLayoutElement motionLayout(*motionLayer,{image},{{8,8}},{8,8});
+        settings.animateEmotes=true;
+        QImage motion(8,8,QImage::Format_ARGB32);motion.fill(Qt::transparent);
+        {QPainter p(&motion);auto &view=static_cast<MessageLayoutElement &>(motionLayout);
+          view.paint(p,colors);CHECK(motion.pixelColor(1,3).alpha()==0);
+          CHECK(view.paintAnimated(p,0));CHECK(p.transform().isIdentity());}
+        CHECK(motion.pixelColor(1,3).alpha()>0);
+        settings.animateEmotes=false;
+        {QPainter p(&motion);CHECK(!static_cast<MessageLayoutElement &>(motionLayout).paintAnimated(p,0));}
+        settings.animateEmotes=true;
+    }
+
+    // Reject malformed native gradients before the renderer dereferences
+    // the first/last repeat stop. Verify unsigned RGBA is decoded correctly.
+    {
+        auto *paints=app.getSeventvPaints();
+        std::vector<seventv::eventapi::User> users{
+            seventv::eventapi::TwitchUser(QJsonObject{{"id","44"},{"username","paint_test"}})};
+        auto invalid=QJsonDocument::fromJson(R"({"id":"bad-repeat","function":"LINEAR_GRADIENT","repeat":true,"stops":[]})").object();
+        paints->addPaint(invalid);paints->assignPaintToUsers("bad-repeat",users);
+        CHECK(!paints->getPaint("paint_test",false));
+        auto valid=QJsonDocument::fromJson(R"({"id":"unsigned-paint","function":"LINEAR_GRADIENT","angle":90,"stops":[{"at":0,"color":4278190335},{"at":1,"color":65535}]})").object();
+        paints->addPaint(valid);paints->assignPaintToUsers("unsigned-paint",users);
+        auto resolved=paints->getPaint("paint_test",false);CHECK(resolved);
+        auto brush=resolved->asBrush(Qt::black,{0,0,40,20});
+        CHECK(brush.gradient() && brush.gradient()->stops().first().second==QColor(Qt::red));
+        paints->clearPaintFromUsers("unsigned-paint",users);
+    }
+    {
+        auto *paints=app.getSeventvPaints();
+        std::vector<seventv::eventapi::User> users{
+            seventv::eventapi::TwitchUser(QJsonObject{{"id","45"},{"username","Layer_Test"}})};
+        paints->assignPaintToUsers("layered-test",users);
+        CHECK(!paints->getPaint("layer_test",false));
+        auto raw=QJsonDocument::fromJson(R"({"id":"layered-test","data":{"layers":[{"opacity":1,"ty":{"__typename":"PaintLayerTypeSingleColor","color":{"hex":"#0000ffff"}}},{"opacity":0.5,"ty":{"__typename":"PaintLayerTypeSingleColor","color":{"hex":"#ff0000ff"}}}]}})").object();
+        paints->addPaint(raw);
+        auto resolved=paints->getPaint("LAYER_TEST",false);CHECK(resolved);
+        auto brush=resolved->asBrush(Qt::black,{0,0,40,20});
+        auto pixel=brush.textureImage().pixelColor(10,10);
+        CHECK(pixel.red()>=127 && pixel.red()<=128 && pixel.blue()>=127 && pixel.blue()<=128);
+        auto wire=paints->getNamePaint("layer_test",false);
+        CHECK(wire["layers"].toArray().size()==2);
+        CHECK(wire["layers"].toArray()[1].toObject()["color"].toInteger()==0xffff0000LL);
+        CHECK(paints->getNamePaint("layer_test",true).isEmpty());
+        auto updated=raw;auto data=updated["data"].toObject();auto layers=data["layers"].toArray();
+        auto first=layers[1].toObject();first["opacity"]=1;layers[1]=first;data["layers"]=layers;updated["data"]=data;
+        paints->addPaint(updated);
+        CHECK(paints->getPaint("layer_test",false)->asBrush(Qt::black,{0,0,40,20}).textureImage().pixelColor(10,10)==QColor(Qt::red));
+        auto gradient=QJsonDocument::fromJson(R"({"id":"layered-test","data":{"layers":[{"opacity":1,"ty":{"__typename":"PaintLayerTypeLinearGradient","angle":90,"repeating":false,"stops":[{"at":0,"color":{"hex":"#ff0000ff"}},{"at":1,"color":{"hex":"#0000ffff"}}]}}]}})").object();
+        paints->addPaint(gradient);
+        auto linear=paints->getPaint("layer_test",false)->asBrush(Qt::black,{0,0,40,20}).textureImage();
+        CHECK(linear.pixelColor(1,10).red()>220 && linear.pixelColor(38,10).blue()>220);
+        auto radial=QJsonDocument::fromJson(R"({"id":"layered-test","data":{"layers":[{"opacity":1,"ty":{"__typename":"PaintLayerTypeRadialGradient","shape":"ELLIPSE","repeating":false,"stops":[{"at":0,"color":{"hex":"#ff0000ff"}},{"at":1,"color":{"hex":"#0000ffff"}}]}}]}})").object();
+        paints->addPaint(radial);
+        auto circle=paints->getPaint("layer_test",false)->asBrush(Qt::black,{0,0,40,20}).textureImage();
+        CHECK(circle.pixelColor(20,10).red()>220 && circle.pixelColor(0,0).blue()>220);
+        // Legacy cosmetic definitions must not downgrade richer paint data.
+        auto legacy=QJsonDocument::fromJson(R"({"id":"layered-test","function":"LINEAR_GRADIENT","stops":[{"at":0,"color":255},{"at":1,"color":255}]})").object();
+        paints->addPaint(legacy);
+        CHECK(paints->getNamePaint("layer_test",false)["layers"].toArray().size()==1);
+        paints->clearPaintFromUsers("layered-test",users);
+        CHECK(!paints->getPaint("layer_test",false));
+        paints->assignPaintToUsers("pending-removed",users);
+        paints->clearPaintFromUsers("pending-removed",users);
+        raw["id"]="pending-removed";paints->addPaint(raw);
+        CHECK(!paints->getPaint("layer_test",false));
+    }
+    {
+        auto channel=std::make_shared<TwitchChannel>("span_room");
+        QString content=QString::fromUtf8("Kappa 😀 Kappa!");
+        std::unique_ptr<Communi::IrcMessage> irc(Communi::IrcMessage::fromData(
+            "@id=span-twitch;user-id=42;display-name=Viewer;emotes=25:8-12 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :"+content.toUtf8(),nullptr));
+        auto [msg,alert]=MessageBuilder::makeIrcMessage(channel.get(),irc.get(),{},content,0);
+        CHECK(msg);
+        const auto parts=obschat::fragments(*msg);
+        CHECK(parts.size()==3);
+        CHECK(parts[0].toObject()["text"].toString()==QString::fromUtf8("Kappa 😀 "));
+        CHECK(parts[1].toObject()["type"].toString()=="emote");
+        CHECK(parts[1].toObject()["text"].toString()=="Kappa");
+        CHECK(parts[1].toObject()["emote"].toObject()["id"].toString()=="25");
+        CHECK(parts[2].toObject()["text"].toString()=="!");
+        CHECK(obschat::fragments(*msg->clone())==parts);
+        settings.showTwitchGifs=true;
+        QString gifText="hi GIF!";
+        std::unique_ptr<Communi::IrcMessage> gifIrc(Communi::IrcMessage::fromData(
+            "@id=span-gif;user-id=42;display-name=Viewer;gifs=3-5|Abc123|https://i.giphy.com/Abc123.webp :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :hi GIF!",nullptr));
+        auto [gif,ga]=MessageBuilder::makeIrcMessage(channel.get(),gifIrc.get(),{},gifText,0);
+        CHECK(gif);
+        auto gp=obschat::fragments(*gif);
+        CHECK(gp.size()==3 && gp[1].toObject()["type"].toString()=="media");
+        CHECK(gp[1].toObject()["url"].toString()=="https://i.giphy.com/Abc123.webp");
+        CHECK(gp[2].toObject()["text"].toString()=="!");
+        const auto set=QJsonDocument::fromJson(R"({"prefix":"Cheer","tiers":[{"id":"1","min_bits":1,"color":"#ff0000","images":{"dark":{"animated":{"1":"https://d3aqoihi2n8ty8.cloudfront.net/actions/cheer/dark/animated/1/1.gif"},"static":{"1":"https://d3aqoihi2n8ty8.cloudfront.net/actions/cheer/dark/static/1/1.png"}}}}]})").object();
+        channel->setCheerEmoteSets({HelixCheermoteSet(set)});
+        QString cheerText="Cheer10 Cheer20 Cheer99";
+        std::unique_ptr<Communi::IrcMessage> cheerIrc(Communi::IrcMessage::fromData(
+            "@id=span-cheer;user-id=42;display-name=Viewer;bits=30 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :Cheer10 Cheer20 Cheer99",nullptr));
+        for(bool stacked:{false,true}){
+            settings.stackBits=stacked;
+            auto [cheer,ca]=MessageBuilder::makeIrcMessage(channel.get(),cheerIrc.get(),{},cheerText,0);
+            CHECK(cheer);
+            auto cp=obschat::fragments(*cheer);
+            CHECK(cp.size()==4 && cp[0].toObject()["type"].toString()=="cheermote");
+            CHECK(cp[0].toObject()["bits"].toInt()==10 && cp[2].toObject()["bits"].toInt()==20);
+            CHECK(cp[3].toObject()["text"].toString()==" Cheer99");
+            CHECK(cp[0].toObject()["emote"].toObject()["url"].toString().contains("d3aqoihi2n8ty8.cloudfront.net"));
+        }
+        settings.stackBits=false;
+
+        auto kick=std::make_shared<KickChannel>("span_room");
+        auto payload=boost::json::parse(R"({"id":"span-kick","content":"Kappa x[emote:25:Kappa]![emote:26:Kappa]","created_at":"2026-11-30T12:00:00Z","sender":{"id":42,"username":"Viewer","identity":{}}})");
+        auto [km,ka]=KickMessageBuilder::makeChatMessage(kick.get(),BoostJsonObject(payload.as_object()));
+        CHECK(km && km->messageText=="Kappa xKappa!Kappa");
+        auto kp=obschat::fragments(*km);
+        CHECK(kp.size()==4);
+        CHECK(kp[0].toObject()["text"].toString()=="Kappa x");
+        CHECK(kp[1].toObject()["emote"].toObject()["id"].toString()=="25");
+        CHECK(kp[2].toObject()["text"].toString()=="!");
+        CHECK(kp[3].toObject()["emote"].toObject()["id"].toString()=="26");
+        // Malformed markup must not mask a later valid marker; same-ID
+        // renamed emotes retain their current code rather than a stale cache.
+        auto malformed=boost::json::parse(R"({"id":"span-kick-bad","content":"[emote:nope:Bad][emote:25:Renamed]","created_at":"2026-11-30T12:00:00Z","sender":{"id":42,"username":"Viewer","identity":{}}})");
+        auto [mm,ma]=KickMessageBuilder::makeChatMessage(kick.get(),BoostJsonObject(malformed.as_object()));
+        CHECK(mm && mm->messageText=="[emote:nope:Bad]Renamed");
+        auto mp=obschat::fragments(*mm);
+        CHECK(mp.size()==2 && mp[0].toObject()["text"].toString()=="[emote:nope:Bad]");
+        CHECK(mp[1].toObject()["emote"].toObject()["code"].toString()=="Renamed");
+        CHECK(mp[1].toObject()["emote"].toObject()["id"].toString()=="25");
+
+    }
+    QTcpServer reserve;
+    const auto fixturePort=argc==2&&QString::fromUtf8(argv[1])=="--serve-browser-fixture"?qEnvironmentVariableIntValue("C7_DISCOVERY_FIXTURE_PORT"):0;
+    CHECK(fixturePort>=0&&fixturePort<=65535);
+    CHECK(reserve.listen(QHostAddress::LocalHost,static_cast<quint16>(fixturePort)));
+    int port=reserve.serverPort();reserve.close();
+    QByteArray token(64,'a');
+    QFile f(config.filePath("bridge.json"));
+    CHECK(f.open(QIODevice::WriteOnly));
+    f.write(QJsonDocument(QJsonObject{{"version",1},{"channels",QJsonArray{"twitch:room","kick:room"}},
+        {"signals",true},{"stream",true},{"discovery",true},{"catalog",true},{"actions",true},{"send",false},{"port",port},
+        {"token",QString::fromLatin1(token)}}).toJson());
+    f.close();
+    auto *handler=signal_handler_create();CHECK(handler);
+    CHECK(registerSignals(handler));
+    Capture captured;
+    signal_handler_connect(handler,EventSignal,captureEvent,&captured);
+    signal_handler_connect(handler,ResultSignal,captureResult,&captured);
+    {
+        ChatBridge bridge(config.filePath("bridge.json"),handler);
+        if(argc==1)
+        {
+            auto &window=app.getWindows()->getMainWindow();
+            SettingsDialog::showDialog(&window);
+            auto *dialog=window.findChild<SettingsDialog *>("SettingsDialog");
+            CHECK(dialog);
+            auto *channels=dialog->findChild<QLineEdit *>("bridgeSharedChannels");
+            CHECK(channels && channels->text().contains("twitch:room"));
+            auto click=[&](const QString &label){
+                for(auto *button:dialog->findChildren<QPushButton *>())if(button->text()==label){button->click();return true;}
+                return false;
+            };
+            auto readConfig=[&]{
+                QFile saved(config.filePath("bridge.json"));saved.open(QIODevice::ReadOnly);
+                return QJsonDocument::fromJson(saved.readAll()).object();
+            };
+            channels->setText("twitch:invalid space");
+            CHECK(click("Ok"));CHECK(dialog->isVisible());
+            CHECK(readConfig()["channels"].toArray().contains("twitch:room"));
+            channels->setText("twitch:changed");
+            CHECK(click("Full Chatterino settings"));
+            CHECK(click("Back to OBS settings"));
+            CHECK(channels->text()=="twitch:changed");
+            SettingsDialog::showDialog(&window, SettingsDialogPreference::HostIntegration);
+            CHECK(channels->text()=="twitch:changed");
+            CHECK(click("Cancel"));CHECK(!dialog->isVisible());
+            CHECK(readConfig()["channels"].toArray().contains("twitch:room"));
+            SettingsDialog::showDialog(&window);
+            CHECK(channels->text().contains("twitch:room"));
+            channels->setText("twitch:room,kick:room,twitch:extra");
+            CHECK(click("Ok"));CHECK(!dialog->isVisible());
+            CHECK(readConfig()["channels"].toArray().contains("twitch:extra"));
+            SettingsDialog::showDialog(&window);
+            channels->setText("twitch:room,kick:room");
+            CHECK(click("Ok"));
+            CHECK(!readConfig()["channels"].toArray().contains("twitch:extra"));
+        }
+
+        auto paint=QJsonDocument::fromJson(R"({"id":"fixture-paint","name":"Fixture","function":"LINEAR_GRADIENT","angle":90,"stops":[{"at":0,"color":-16776961},{"at":1,"color":65535}]})").object();
+        auto *paints=app.getSeventvPaints();
+        paints->addPaint(paint);
+        std::vector<seventv::eventapi::User> users{
+            seventv::eventapi::TwitchUser(QJsonObject{{"id","42"},{"username","viewer"}}),
+            seventv::eventapi::TwitchUser(QJsonObject{{"id","43"},{"username","fixture_viewer"}})};
+        paints->assignPaintToUsers("fixture-paint",users);
+        CHECK(paints->getNamePaint("VIEWER",false)["id"].toString()=="fixture-paint");
+        CHECK(paints->getNamePaint("viewer",true).isEmpty());
+
+        // Optional fixture for the real Chromium/Overlay Kit integration test.
+        // This is a linked test executable, never a production module path.
+        if(argc==2 && QString::fromUtf8(argv[1])=="--serve-browser-fixture")
+        {
+            auto channel=std::make_shared<Channel>("room",Channel::Type::Twitch);
+            auto emotes=ffz::detail::parseChannelEmotes(QJsonDocument::fromJson(R"({"sets":{"1":{"emoticons":[{"id":123,"name":"Flip","modifier":true,"modifier_flags":3,"urls":{"1":"//cdn.frankerfacez.com/emoticon/123/1"}}]}}})").object());
+            auto modifier=emotes.at(EmoteName{"Flip"});
+            auto base=std::make_shared<Emote>();base->id={"25"};base->name={"Kappa"};
+            base->images=ImageSet(Url{"https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0"});
+            auto layeredPaint=QJsonDocument::fromJson(R"({"id":"fixture-v4","data":{"layers":[{"opacity":1,"ty":{"__typename":"PaintLayerTypeSingleColor","color":{"hex":"#0000ffff"}}},{"opacity":0.5,"ty":{"__typename":"PaintLayerTypeSingleColor","color":{"hex":"#ff0000ff"}}}]}})").object();
+            paints->addPaint(layeredPaint);
+            std::vector<seventv::eventapi::User> layeredUsers{seventv::eventapi::TwitchUser(QJsonObject{{"id","46"},{"username","fixture_layers"}})};
+            paints->assignPaintToUsers("fixture-v4",layeredUsers);
+            auto mediaChannel=std::make_shared<TwitchChannel>("room");
+            auto set=QJsonDocument::fromJson(R"({"prefix":"Cheer","tiers":[{"id":"1","min_bits":1,"color":"#ff0000","images":{"dark":{"animated":{"1":"https://d3aqoihi2n8ty8.cloudfront.net/actions/cheer/dark/animated/1/1.gif"}}}}]})").object();
+            mediaChannel->setCheerEmoteSets({HelixCheermoteSet(set)});
+            std::vector<seventv::eventapi::User> lateUsers{seventv::eventapi::TwitchUser(QJsonObject{{"id","48"},{"username","late_viewer"}})};
+            int sequence=0;
+            QTimer timer;
+            QObject::connect(&timer,&QTimer::timeout,&host,[&] {
+                auto message=std::make_shared<Message>();
+                message->id=QString("native-browser-%1").arg(++sequence);
+                message->loginName=sequence%2?"fixture_viewer":"fixture_layers";
+                message->displayName="Fixture Viewer";
+                message->messageText="Chatterino native bridge browser fixture Kappa Flip";
+                MessageBuilder builder;
+                builder.appendEmote(base);builder.appendEmote(modifier);
+                message->elements=std::move(builder.release()->elements);
+                message->timestamp=QDateTime::currentDateTime();
+                channel->addMessage(message,MessageContext::Original);
+                QString exact=QString::fromUtf8("Kappa 😀 Kappa!");
+                auto frame=QByteArray("@id=browser-span-")+QByteArray::number(sequence)+";user-id=47;display-name=SpanFixture;emotes=25:8-12 :spanfixture!spanfixture@spanfixture.tmi.twitch.tv PRIVMSG #room :"+exact.toUtf8();
+                std::unique_ptr<Communi::IrcMessage> irc(Communi::IrcMessage::fromData(frame,nullptr));
+                auto [parsed,alert]=MessageBuilder::makeIrcMessage(channel.get(),irc.get(),{},exact,0);
+                if(parsed)channel->addMessage(parsed,MessageContext::Original);
+                if(sequence>1)channel->disableMessage(QString("browser-span-%1").arg(sequence-1));
+                QString mediaText="GIF! Cheer10";
+                auto mediaFrame=QByteArray("@id=browser-media-")+QByteArray::number(sequence)+";user-id=49;display-name=MediaFixture;bits=10;gifs=0-2|Abc123|https://i.giphy.com/Abc123.webp :mediafixture!mediafixture@mediafixture.tmi.twitch.tv PRIVMSG #room :"+mediaText.toUtf8();
+                std::unique_ptr<Communi::IrcMessage> mediaIrc(Communi::IrcMessage::fromData(mediaFrame,nullptr));
+                auto [media,ma]=MessageBuilder::makeIrcMessage(mediaChannel.get(),mediaIrc.get(),{},mediaText,0);
+                if(media)channel->addMessage(media,MessageContext::Original);
+                if(sequence>1)channel->disableMessage(QString("browser-media-%1").arg(sequence-1));
+                // Publish one stable row after the browser has connected,
+                // then assign and remove its paint without replacing the row.
+                if(sequence==4){
+                    auto late=std::make_shared<Message>();late->id="browser-late-paint";
+                    late->loginName="late_viewer";late->userID="48";late->displayName="Late Fixture";
+                    late->messageText="Late paint fixture";late->timestamp=QDateTime::currentDateTime();
+                    channel->addMessage(late,MessageContext::Original);
+                }
+                if(sequence==7)paints->assignPaintToUsers("fixture-paint",lateUsers);
+                if(sequence==12)paints->clearPaintFromUsers("fixture-paint",lateUsers);
+                auto hidden=std::make_shared<Message>();
+                hidden->id=QString("held-%1").arg(sequence);
+                hidden->loginName="fixture_viewer";
+                hidden->messageText="PRIVATE_AUTOMOD_FIXTURE";
+                hidden->flags=MessageFlag::AutoMod;
+                channel->addMessage(hidden,MessageContext::Original);
+                if(sequence>1)channel->disableMessage(QString("native-browser-%1").arg(sequence-1));
+            });
+            timer.start(500);
+            std::cout<<"FIXTURE_READY "<<port<<std::endl;
+            QTimer::singleShot(20000,&host,&QCoreApplication::quit);
+            host.exec();
+            timer.stop();
+            channel.reset();
+        }
+        else
+        {
+        QTcpSocket browser;
+        QByteArray wire;
+        browser.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
+        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: localhost\r\nOrigin: http://127.0.0.1:5219\r\n\r\n");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");}));
+        auto channel=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto other=std::make_shared<Channel>("other",Channel::Type::Twitch);
+        auto whispers=std::make_shared<Channel>("room",Channel::Type::TwitchWhispers);
+        auto make=[](QString id,MessageFlags flags={}) {
+            auto m=std::make_shared<Message>();m->id=id;m->loginName="viewer";m->messageText="hello";
+            m->flags=flags;m->timestamp=QDateTime::currentDateTime();return m;
+        };
+        channel->addMessage(make("public"),MessageContext::Original);
+        channel->addMessage(make("public"),MessageContext::Original);
+        channel->addMessage(make("repost"),MessageContext::Repost);
+        channel->addMessage(make("private",MessageFlag::Whisper),MessageContext::Original);
+        channel->addMessage(make("held",MessageFlag::AutoMod),MessageContext::Original);
+        other->addMessage(make("other-room"),MessageContext::Original);
+        whispers->addMessage(make("whisper-channel"),MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("\"id\":\"public\"") && captured.events.size()==1;}));
+        CHECK(!wire.contains("repost") && !wire.contains("private") && !wire.contains("held") &&
+              !wire.contains("other-room") && !wire.contains("whisper-channel"));
+        CHECK(captured.events.front()["message"].toObject()["user"].toObject()["namePaint"].toObject()["id"].toString()=="fixture-paint");
+        CHECK(wire.contains("fixture-paint"));
+        paints->clearPaintFromUsers("fixture-paint",users);
+        CHECK(paints->getNamePaint("viewer",false).isEmpty());
+        channel->disableMessage("public");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("message-delete") && captured.events.size()==2;}));
+        // Native automation input from another thread, with no active account or
+        // authorized send; verifies a negative acknowledgment, not a send.
+        std::thread worker([&]{
+            calldata_t cd;calldata_init(&cd);
+            calldata_set_string(&cd,"request_id","test");
+            calldata_set_string(&cd,"action","send-message");
+            calldata_set_string(&cd,"platform","twitch");
+            calldata_set_string(&cd,"channel","other");
+            calldata_set_string(&cd,"text","not sent");
+            signal_handler_signal(handler,ActionSignal,&cd);
+            calldata_free(&cd);
+        });worker.join();
+        CHECK(until([&]{return captured.results.size()==1;}));
+        CHECK(captured.results.front()=="action or channel not enabled");
+        channel->addMessage(make("still-in-chat"),MessageContext::Original);
+        CHECK(until([&]{return captured.events.size()==3;}));
+        calldata_t clear;calldata_init(&clear);
+        calldata_set_string(&clear,"request_id","clear-test");
+        calldata_set_string(&clear,"action","clear-overlay");
+        calldata_set_string(&clear,"platform","twitch");
+        calldata_set_string(&clear,"channel","room");
+        calldata_set_string(&clear,"text","");
+        signal_handler_signal(handler,ActionSignal,&clear);
+        calldata_free(&clear);
+        CHECK(until([&]{wire+=browser.readAll();return captured.results.size()==2;}));
+        CHECK(captured.results.back()=="overlay clear requested");
+        CHECK(captured.events.size()==4);
+        CHECK(captured.events.back()["data"].toObject()["kind"].toString()=="overlay-clear");
+        CHECK(channel->findMessageByID(QStringLiteral("still-in-chat")) &&
+              !channel->findMessageByID(QStringLiteral("still-in-chat"))->flags.has(MessageFlag::Disabled));
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto sub=boost::json::parse(R"({"username":"Viewer","months":4})");
+        ChatEventObserver::emitStructured(*kick,kickEvent("room","42","SubscriptionEvent",BoostJsonObject(sub.as_object()),1000));
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("subscriptionPhase") && captured.events.size()==5;}));
+        CHECK(captured.events.back()["type"].toString()=="subscription");
+        CHECK(captured.events.back()["channelId"].toString()=="42");
+        CHECK(captured.events.back()["bridgeSequence"].toInteger()==5);
+        kick.reset();
+        std::unique_ptr<Communi::IrcMessage> notice(Communi::IrcMessage::fromData(
+            "@id=notice-1;msg-id=resub;login=viewer;user-id=42;room-id=5;msg-param-cumulative-months=12 :tmi.twitch.tv USERNOTICE #room :hello",nullptr));
+        const auto normalized=twitchIrcEvent("room",*notice,1000);
+        ChatEventObserver::emitStructured(*channel,normalized);
+        channel->addMessage(make("notice-1",MessageFlag::Subscription),MessageContext::Original);
+        ChatEventObserver::emitStructured(*channel,normalized);
+        channel->addMessage(make("notice-1",MessageFlag::Subscription),MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("notice-1") && captured.events.size()>=6;}));
+        CHECK(captured.events.size()==6);
+        CHECK(captured.events.back()["data"].toObject()["months"].toInt()==12);
+        CHECK(captured.events.back()["message"].toObject()["text"].toString()=="hello");
+        ChatEventObserver::emitStructured(*channel,normalized);
+        channel->addMessage(make("notice-1",MessageFlag::Subscription),MessageContext::Original);
+        QCoreApplication::processEvents();
+        CHECK(captured.events.size()==6);
+        // Exercise the real live-vs-history handler with a fully initialized
+        // TwitchChannel, not only the isolated normalization function.
+        auto liveChannel=std::make_shared<TwitchChannel>("room");
+        std::unique_ptr<Communi::IrcMessage> raid(Communi::IrcMessage::fromData(
+            "@id=raid-live;msg-id=raid;msg-param-login=raider;msg-param-viewerCount=25;room-id=5 :tmi.twitch.tv USERNOTICE #room",nullptr));
+        VectorMessageSink history({},MessageFlag::RecentMessage);
+        IrcMessageHandler::parseMessageInto(raid.get(),history,liveChannel.get());
+        QCoreApplication::processEvents();
+        CHECK(captured.events.size()==6);
+        IrcMessageHandler::parseMessageInto(raid.get(),*liveChannel,liveChannel.get());
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==7;}));
+        CHECK(captured.events.back()["type"].toString()=="raid");
+        CHECK(captured.events.back()["data"].toObject()["count"].toInt()==25);
+        liveChannel.reset();
+        auto official=QJsonDocument::fromJson(R"({"id":"redemption-bridge","broadcaster_user_id":"5","broadcaster_user_login":"room","user_id":"42","user_login":"viewer","reward":{"id":"reward-1","title":"Switch scene","cost":100},"user_input":"PRIVATE_EVENTSUB_FIXTURE"})").object();
+        auto rewardEvent=twitchEventSubRewardEvent(official,2000);
+        ChatEventObserver::emitStructured(*channel,rewardEvent);
+        auto legacy=rewardEvent;
+        auto data=legacy["data"].toObject();data["source"]="twitch-native-redemption";legacy["data"]=data;
+        ChatEventObserver::emitStructured(*channel,legacy);
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("redemption-bridge") && captured.events.size()>=8;}));
+        CHECK(captured.events.size()==8);
+        CHECK(captured.events.back()["data"].toObject()["source"].toString()=="twitch-eventsub");
+        CHECK(!wire.contains("PRIVATE_EVENTSUB_FIXTURE"));
+        const HelixPinnedChatMessage pin(QJsonDocument::fromJson(R"({"message_id":"pin-bridge","sender_user_login":"viewer","message":{"text":"public pinned message"},"ends_at":"2026-11-30T12:05:00Z"})").object());
+        ChatEventObserver::emitStructured(*channel,twitchPinEvent("room",pin,2000));
+        ChatEventObserver::emitStructured(*channel,twitchUnpinEvent("room","pin-bridge",3000));
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==10 && wire.contains("message-unpin");}));
+        CHECK(captured.events[8]["type"].toString()=="message-pin");
+        CHECK(captured.events[9]["type"].toString()=="message-unpin");
+        // Cosmetic-only patches target previously published public rows.
+        auto late=make("late-paint");late->loginName="late_viewer";late->userID="48";
+        auto held=make("late-private",MessageFlag::AutoMod);held->loginName=late->loginName;
+        channel->addMessage(late,MessageContext::Original);
+        channel->addMessage(held,MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==11;}));
+        std::vector<seventv::eventapi::User> lateUsers{seventv::eventapi::TwitchUser(QJsonObject{{"id","48"},{"username","late_viewer"}})};
+        paints->assignPaintToUsers("fixture-paint",lateUsers);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==12;}));
+        auto identity=captured.events.back()["data"].toObject();
+        CHECK(identity["kind"].toString()=="identity-update");
+        CHECK(identity["messageId"].toString()=="late-paint");
+        CHECK(identity["namePaint"].toObject()["id"].toString()=="fixture-paint");
+        CHECK(!wire.contains("late-private"));
+        paints->clearPaintFromUsers("fixture-paint",lateUsers);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==13;}));
+        CHECK(captured.events.back()["data"].toObject()["namePaint"].isNull());
+        channel->disableMessage("late-paint");
+        CHECK(until([&]{return captured.events.size()==14;}));
+        paints->assignPaintToUsers("fixture-paint",lateUsers);
+        QElapsedTimer settle;settle.start();
+        while(settle.elapsed()<1800){QCoreApplication::processEvents();QThread::msleep(5);}
+        CHECK(captured.events.size()==14);
+        paints->clearPaintFromUsers("fixture-paint",lateUsers);
+        channel.reset();other.reset();whispers.reset();
+        }
+    }
+    signal_handler_destroy(handler);
+    app.aboutToQuit();settings.disableSave();app.stop();
+    std::cout<<"Real Channel -> libobs signal + TCP overlay stream; privacy and cross-thread action rejection passed\n";
+}

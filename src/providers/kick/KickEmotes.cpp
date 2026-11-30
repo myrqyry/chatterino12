@@ -1,6 +1,7 @@
 #include "providers/kick/KickEmotes.hpp"
 
 #include "messages/Image.hpp"
+#include <QStringBuilder>
 
 #include <boost/unordered/unordered_flat_map.hpp>
 
@@ -26,7 +27,7 @@ namespace chatterino {
 EmotePtr KickEmotes::emoteForID(QStringView id, QStringView name)
 {
     auto it = CACHE.find(id);
-    if (it != CACHE.end())
+    if (it != CACHE.end() && it->second->name.string == name)
     {
         return it->second;
     }
@@ -41,7 +42,7 @@ EmotePtr KickEmotes::emoteForID(QStringView id, QStringView name)
         .tooltip = {std::move(tooltip)},
         .id = {idStr},
     });
-    CACHE.emplace(idStr, emote);
+    CACHE.insert_or_assign(idStr, emote);
     return emote;
 }
 

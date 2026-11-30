@@ -26,7 +26,7 @@ struct WhispersHighlight {
     static constexpr QStringView ID = u"whispers";
     static constexpr QStringView TYPE_NAME = u"Whisper";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
     static constexpr QStringView DESCRIPTION =
         u"The background color only applies to inline whispers if<br>the "
         u"\"Show Twitch whispers inline\" setting is enabled.";

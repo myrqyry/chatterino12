@@ -37,7 +37,7 @@ void load(
         constructRecentMessagesUrl(channelName, limit, after, before);
 
     const long delayMs = jitter ? std::rand() % 100 : 0;
-    QTimer::singleShot(delayMs, [=] {
+    AsyncRuntime::schedule(std::chrono::milliseconds(delayMs), [=] {
         if (isAppAboutToQuit())
         {
             return;

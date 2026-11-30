@@ -115,6 +115,10 @@ bool Updates::isDowngradeOf(const QString &online, const QString &current)
 
 void Updates::deleteOldFiles()
 {
+    if (this->modes.embeddedInHost)
+    {
+        return;
+    }
     std::ignore = QtConcurrent::run([dir{this->paths.miscDirectory}] {
         {
             auto path = combinePath(dir, "Update.exe");
@@ -145,6 +149,10 @@ const QString &Updates::getOnlineVersion() const
 
 void Updates::installUpdates()
 {
+    if (this->modes.embeddedInHost)
+    {
+        return;
+    }
     if (this->status_ != UpdateAvailable)
     {
         assert(false);
@@ -343,6 +351,10 @@ void Updates::installUpdates()
 
 void Updates::checkForUpdates()
 {
+    if (this->modes.embeddedInHost)
+    {
+        return;
+    }
 #ifndef CHATTERINO_DISABLE_UPDATER
     auto version = Version::instance();
 

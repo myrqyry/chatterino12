@@ -208,6 +208,10 @@ RECT windowBordersFor(HWND hwnd, bool isMaximized)
 
 Qt::WindowFlags windowFlagsFor(FlagsEnum<BaseWindow::Flags> flags)
 {
+    if (flags.has(BaseWindow::EmbeddedWidget))
+    {
+        return Qt::Widget;
+    }
     Qt::WindowFlags out;
     if (flags.has(BaseWindow::Dialog))
     {
@@ -263,7 +267,7 @@ BaseWindow::BaseWindow(FlagsEnum<Flags> _flags, QWidget *parent)
         [this]() {
             postToThread([this] {
                 this->updateScale();
-            });
+            }, this);
         },
         this->connections_, false);
 
@@ -280,9 +284,9 @@ BaseWindow::BaseWindow(FlagsEnum<Flags> _flags, QWidget *parent)
 
     this->themeChangedEvent();
 
-    if (this->flags_.has(UseSettingsStylesheet))
+    if (this->flags_.has(UseSettingsStylesheet) && !this->theme->isHostTheme())
     {
-        QFile styleFile(":/qss/settings.qss");
+        QFile styleFile(":/chatterino7/qss/settings.qss");
         if (!styleFile.open(QFile::ReadOnly))
         {
             assert(false && "Resources not loaded");
@@ -409,7 +413,7 @@ void BaseWindow::init()
 #endif
 
     // TopMost flag overrides setting
-    if (!this->flags_.has(TopMost))
+    if (!this->flags_.hasAny(TopMost, EmbeddedWidget))
     {
         getSettings()->windowTopMost.connect(
             [this](bool topMost) {
@@ -421,6 +425,10 @@ void BaseWindow::init()
 
 void BaseWindow::setTopMost(bool topMost)
 {
+    if (this->isEmbeddedWidget())
+    {
+        return;
+    }
     if (this->flags_.has(TopMost))
     {
         qCWarning(chatterinoWidget)
@@ -552,6 +560,25 @@ void BaseWindow::windowDeactivationEvent()
 
 void BaseWindow::themeChangedEvent()
 {
+    if (this->theme->isHostTheme())
+    {
+        if (this->flags_.has(UseSettingsStylesheet))
+        {
+            if (!this->styleSheet().isEmpty()) this->setStyleSheet({});
+            this->overrideBackgroundColor_.reset();
+        }
+        this->setPalette(this->theme->palette);
+        return;
+    }
+    if (this->flags_.has(UseSettingsStylesheet) && this->styleSheet().isEmpty())
+    {
+        QFile file(":/chatterino7/qss/settings.qss");
+        if (file.open(QFile::ReadOnly))
+        {
+            this->setStyleSheet(QString::fromUtf8(file.readAll()));
+            this->overrideBackgroundColor_ = QColor("#111111");
+        }
+    }
     if (this->hasCustomWindowFrame())
     {
         QPalette palette;
@@ -833,6 +860,10 @@ void BaseWindow::closeEvent(QCloseEvent *)
 
 void BaseWindow::showEvent(QShowEvent *)
 {
+    if (this->isEmbeddedWidget())
+    {
+        return;
+    }
 #ifdef Q_OS_MACOS
     this->setMacOSWindowManagedIfTopMost(this->isTopMost());
 #endif
@@ -858,6 +889,10 @@ void BaseWindow::showEvent(QShowEvent *)
 bool BaseWindow::nativeEvent(const QByteArray &eventType, void *message,
                              qintptr *result)
 {
+    if (this->isEmbeddedWidget())
+    {
+        return false;
+    }
 #ifdef USEWINSDK
     MSG *msg = reinterpret_cast<MSG *>(message);
 

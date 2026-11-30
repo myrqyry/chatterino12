@@ -13,6 +13,7 @@
 #include <QVarLengthArray>
 
 #include <span>
+#include <vector>
 
 namespace chatterino::seventv::eventapi {
 
@@ -98,10 +99,18 @@ struct KickUser {
     QString userName;
 };
 using User = std::variant<TwitchUser, KickUser>;
+// Qt 6.4's QVarLengthArray requires default construction even when
+// emplacing, which is not valid for User. Retain its inline storage on
+// newer Qt and use a contiguous vector on the older host runtime.
+#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
+using UserConnections = std::vector<User>;
+#else
+using UserConnections = QVarLengthArray<User, 1>;
+#endif
 
 struct EntitlementCreateDeleteDispatch {
     QString seventvUsername;
-    QVarLengthArray<User, 1> connections;
+    UserConnections connections;
     /** id of the entitlement */
     QString refID;
     CosmeticKind kind;

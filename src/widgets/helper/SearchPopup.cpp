@@ -302,7 +302,7 @@ void SearchPopup::initLayout()
                 this->searchInput_->setPlaceholderText("Type to search");
                 this->searchInput_->setClearButtonEnabled(true);
                 this->searchInput_->findChild<QAbstractButton *>()->setIcon(
-                    QPixmap(":/buttons/clearSearch.png"));
+                    QPixmap(":/chatterino7/buttons/clearSearch.png"));
                 QObject::connect(this->searchInput_, &QLineEdit::textChanged,
                                  this, &SearchPopup::search);
                 this->searchInput_->installEventFilter(this);

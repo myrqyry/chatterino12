@@ -17,7 +17,7 @@
 namespace chatterino {
 
 NewPopupItem::NewPopupItem(const QString &channelName)
-    : AbstractSwitcherItem(QIcon(":/switcher/popup.svg"))
+    : AbstractSwitcherItem(QIcon(":/chatterino7/switcher/popup.svg"))
     , channelName_(channelName)
     , text_(QString(TEXT_FORMAT).arg(channelName))
 {

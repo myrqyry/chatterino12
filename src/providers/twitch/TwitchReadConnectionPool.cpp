@@ -1,6 +1,7 @@
 #include "providers/twitch/TwitchReadConnectionPool.hpp"
 
 #include "Application.hpp"
+#include <QCoreApplication>
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "messages/Message.hpp"

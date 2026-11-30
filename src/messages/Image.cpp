@@ -373,8 +373,7 @@ void assignFrames(std::weak_ptr<Image> weak, QList<Frame> parsed)
             isPushQueued = true;
             // We don't use postToThread here, because that would run immediately.
             // We explicitly want to queue a callback after the current ones.
-            QMetaObject::invokeMethod(
-                qApp,
+            AsyncRuntime::post(
                 [] {
                     isPushQueued = false;
                     auto *app = tryGetApp();
@@ -743,7 +742,7 @@ void Image::actuallyLoad()
 
     if (this->url_.string.startsWith(u":/"))
     {
-        QThreadPool::globalInstance()->start([onSuccess = std::move(onSuccess),
+        AsyncRuntime::background([onSuccess = std::move(onSuccess),
                                               onError = std::move(onError),
                                               url = this->url_.string] {
             QByteArray data;
@@ -813,10 +812,26 @@ ImageExpirationPool::ImageExpirationPool()
             IMAGE_POOL_CLEANUP_INTERVAL));
 }
 
+namespace {
+ImageExpirationPool *imageExpirationPool = nullptr;
+}
+
 ImageExpirationPool &ImageExpirationPool::instance()
 {
-    static auto *instance = new ImageExpirationPool;
+    static auto *instance = [] {
+        imageExpirationPool = new ImageExpirationPool;
+        return imageExpirationPool;
+    }();
     return *instance;
+}
+
+void ImageExpirationPool::stopTimerIfCreated()
+{
+    if (imageExpirationPool && imageExpirationPool->freeTimer_)
+    {
+        delete imageExpirationPool->freeTimer_;
+        imageExpirationPool->freeTimer_ = nullptr;
+    }
 }
 
 void ImageExpirationPool::addImagePtr(ImagePtr imgPtr)

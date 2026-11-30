@@ -237,7 +237,7 @@ void KickCentrifugoClient::unsubscribeImpl(const Subscription &topic)
 std::string KickCentrifugoClient::encodeSubImpl(std::string channel)
 {
     auto id = this->nextId++;
-    qCDebug(chatterinoKick) << "[Centrifugo] Sub to" << channel << "id:" << id;
+    qCDebug(chatterinoKick) << "[Centrifugo] Sub to" << QUtf8StringView(channel) << "id:" << id;
     auto res = boost::json::serialize(boost::json::object{
         {
             "subscribe",
@@ -259,7 +259,7 @@ std::string KickCentrifugoClient::encodeUnsubImpl(std::string_view channel)
 {
     auto id = this->nextId++;
     qCDebug(chatterinoKick)
-        << "[Centrifugo] Unsub from " << channel << "id:" << id;
+        << "[Centrifugo] Unsub from " << QUtf8StringView(channel) << "id:" << id;
 
     return boost::json::serialize(boost::json::object{
         {
@@ -295,7 +295,7 @@ void KickCentrifugoClient::onMessageUi(QByteArrayView msg)
     if (ec)
     {
         qCWarning(chatterinoKick)
-            << "Failed to parse message:" << ec.message() << msg;
+            << "Failed to parse message:" << QUtf8StringView(ec.message()) << msg;
         return;
     }
     BoostJsonValue rootRef(rootJv);
@@ -338,8 +338,8 @@ void KickCentrifugoClient::onMessageUi(QByteArrayView msg)
         if (!handled)
         {
             qCWarning(chatterinoKick).noquote()
-                << "Unknown event" << event << "isApp:" << isApp
-                << "channel:" << channel << "data:" << dataStr;
+                << "Unknown event" << QUtf8StringView(event) << "isApp:" << isApp
+                << "channel:" << QUtf8StringView(channel) << "data:" << QUtf8StringView(dataStr);
         }
     }
 }
@@ -369,7 +369,7 @@ void KickCentrifugoClient::onResponseOrUnk(BoostJsonObject root,
     if (error)
     {
         qCWarning(chatterinoKick)
-            << "[Centrifugo] id" << id << "errored: " << *error;
+            << "[Centrifugo] id" << id << "errored: " << QUtf8StringView(*error);
         return;
     }
 
@@ -394,7 +394,7 @@ void KickCentrifugoClient::onResponseOrUnk(BoostJsonObject root,
             if (o["expires"].toBool())
             {
                 std::chrono::seconds ttl(o["ttl"].toInt64(30LL * 60) - 10);
-                qCDebug(chatterinoKick) << "[Centrifugo] Using TTL:" << ttl;
+                qCDebug(chatterinoKick) << "[Centrifugo] Using TTL:" << ttl.count() << "seconds";
                 this->refreshTimer.start(ttl);
             }
         },
@@ -403,7 +403,7 @@ void KickCentrifugoClient::onResponseOrUnk(BoostJsonObject root,
             if (o["expires"].toBool())
             {
                 std::chrono::seconds ttl(o["ttl"].toInt64(30LL * 60) - 10);
-                qCDebug(chatterinoKick) << "[Centrifugo] Using TTL:" << ttl;
+                qCDebug(chatterinoKick) << "[Centrifugo] Using TTL:" << ttl.count() << "seconds";
                 this->refreshTimer.start(ttl);
             }
         },

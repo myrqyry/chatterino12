@@ -19,7 +19,7 @@ const boost::container::flat_map<QString, DefaultSound> &defaultSounds()
                 DefaultSound{
                     .id = "001-ping2",
                     .displayName = "Chatterino default",
-                    .resourcePath = "qrc:/sounds/ping2.wav",
+                    .resourcePath = "qrc:/chatterino7/sounds/ping2.wav",
                 },
             },
             {
@@ -27,7 +27,7 @@ const boost::container::flat_map<QString, DefaultSound> &defaultSounds()
                 DefaultSound{
                     .id = "002-sadiquecat-c4-harmonic",
                     .displayName = "Sadiquecat C4 Harmonic",
-                    .resourcePath = "qrc:/sounds/sadiquecat-c4-harmonic.wav",
+                    .resourcePath = "qrc:/chatterino7/sounds/sadiquecat-c4-harmonic.wav",
                 },
             },
             {
@@ -36,7 +36,7 @@ const boost::container::flat_map<QString, DefaultSound> &defaultSounds()
                     .id = "003-cat-fox_alex-fx-jump-3",
                     .displayName = "CAT-FOX_Alex FX-Jump 3",
                     .resourcePath =
-                        "qrc:/sounds/cat-fox_alex-8bit-fx-jump-3.wav",
+                        "qrc:/chatterino7/sounds/cat-fox_alex-8bit-fx-jump-3.wav",
                 },
             },
             {
@@ -44,7 +44,7 @@ const boost::container::flat_map<QString, DefaultSound> &defaultSounds()
                 DefaultSound{
                     .id = "004-yfjesse-notification",
                     .displayName = "yfjesse Notification",
-                    .resourcePath = "qrc:/sounds/yfjesse-notification.wav",
+                    .resourcePath = "qrc:/chatterino7/sounds/yfjesse-notification.wav",
                 },
             },
         },

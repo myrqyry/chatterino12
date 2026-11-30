@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/splits/InputHighlighter.hpp"
+#include "util/RegexView.hpp"
 
 #include "Application.hpp"
 #include "common/Aliases.hpp"
@@ -163,7 +164,7 @@ std::vector<QString> InputHighlighter::getSpellCheckedWords(const QString &text)
 
 QStringView InputHighlighter::getWordAt(QStringView text, qsizetype pos)
 {
-    auto tokenIt = this->tokenRegex.globalMatchView(text);
+    auto tokenIt = globalMatchRegexView(this->tokenRegex, text);
     QString token;
     qsizetype posInWord = 0;
     qsizetype tokenStart = 0;
@@ -225,7 +226,7 @@ void InputHighlighter::visitWords(
     auto cmdTriggerLen = getApp()->getCommands()->commandTriggerLen(textView);
     textView = textView.sliced(cmdTriggerLen);
 
-    auto tokenIt = this->tokenRegex.globalMatchView(textView);
+    auto tokenIt = globalMatchRegexView(this->tokenRegex, textView);
 
     // iterate over whitespace-delimited tokens
     while (tokenIt.hasNext())
@@ -237,7 +238,7 @@ void InputHighlighter::visitWords(
             continue;
         }
 
-        auto wordIt = this->wordRegex.globalMatchView(token);
+        auto wordIt = globalMatchRegexView(this->wordRegex, token);
 
         while (wordIt.hasNext())
         {

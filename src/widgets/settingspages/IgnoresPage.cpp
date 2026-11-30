@@ -61,7 +61,7 @@ void addPhrasesTab(LayoutCreator<QVBoxLayout> layout)
         0, QHeaderView::Stretch);
     view->addRegexHelpLink();
 
-    QTimer::singleShot(1, [view] {
+    QTimer::singleShot(1, view, [view] {
         view->getTableView()->resizeColumnsToContents();
         view->getTableView()->setColumnWidth(0, 200);
     });

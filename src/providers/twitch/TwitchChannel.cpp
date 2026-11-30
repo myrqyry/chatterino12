@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "obs/TwitchEvent.hpp"
+#include "obs/TwitchRewards.hpp"
+#include "util/ChatEventObserver.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 
 #include "Application.hpp"
@@ -136,6 +139,8 @@ TwitchChannel::TwitchChannel(const QString &name)
                 << "Current user about to change, drop all eventsub handles in "
                    "preparation"
                 << this->roomId();
+            ++this->pinnedMessageRequestId_;
+            this->pinnedMessageObserved_=false;
             this->eventSubChannelChatUserMessageHoldHandle.reset();
             this->eventSubChannelChatUserMessageUpdateHandle.reset();
             this->eventSubChannelModerateHandle.reset();
@@ -648,6 +653,10 @@ void TwitchChannel::updateStreamStatus(
         }
         if (this->setLive(true))
         {
+            if(!isInitialUpdate && ChatEventObserver::hasStructured())
+                ChatEventObserver::emitStructured(*this,obschat::streamTransition("twitch",this->getName(),
+                    true,stream.id,stream.title,QDateTime::fromString(stream.startedAt,Qt::ISODate),
+                    QDateTime::currentMSecsSinceEpoch()));
             this->onLiveStatusChanged(true, isInitialUpdate);
         }
         this->streamStatusChanged.invoke();
@@ -656,6 +665,9 @@ void TwitchChannel::updateStreamStatus(
     {
         if (this->setLive(false))
         {
+            if(!isInitialUpdate && ChatEventObserver::hasStructured())
+                ChatEventObserver::emitStructured(*this,obschat::streamTransition("twitch",this->getName(),
+                    false,{},{},{},QDateTime::currentMSecsSinceEpoch()));
             this->onLiveStatusChanged(false, isInitialUpdate);
             this->streamStatusChanged.invoke();
         }
@@ -2715,7 +2727,7 @@ void TwitchChannel::refreshSharedChatSessionState()
         });
 }
 
-void TwitchChannel::refreshPinnedMessage()
+void TwitchChannel::refreshPinnedMessage(bool announce, bool observationsOnly)
 {
     auto currentAccount = getApp()->getAccounts()->twitch.getCurrent();
     if (!currentAccount || currentAccount->isAnon())
@@ -2727,12 +2739,31 @@ void TwitchChannel::refreshPinnedMessage()
     getHelix()->getPinnedChatMessage(
         this->roomId(), currentAccount->getUserId(),
         [weak = this->weakFromThis(),
-         requestId](std::optional<HelixPinnedChatMessage> msg) {
+         requestId, announce, observationsOnly, accountId=currentAccount->getUserId()](std::optional<HelixPinnedChatMessage> msg) {
             auto self = weak.lock();
-            if (!self || self->pinnedMessageRequestId_ != requestId)
+            auto *app=tryGetApp();
+            if(!self||!app||isAppAboutToQuit())return;
+            auto account=app->getAccounts()->twitch.getCurrent();
+            if (self->pinnedMessageRequestId_ != requestId || !account ||
+                account->getUserId()!=accountId)
             {
                 return;
             }
+            if(announce && (!observationsOnly||self->pinnedMessageObserved_) && ChatEventObserver::hasStructured())
+            {
+                const auto now=QDateTime::currentMSecsSinceEpoch();
+                if(msg)
+                {
+                    const auto event=obschat::twitchPinEvent(self->getName(),*msg,now);
+                    const auto previous=self->pinnedMessage_?
+                        obschat::twitchPinEvent(self->getName(),*self->pinnedMessage_,now):QJsonObject{};
+                    if(event!=previous)ChatEventObserver::emitStructured(*self,event);
+                }
+                else if(self->pinnedMessage_)
+                    ChatEventObserver::emitStructured(*self,obschat::twitchUnpinEvent(
+                        self->getName(),self->pinnedMessage_->messageID,now));
+            }
+            self->pinnedMessageObserved_=true;
             if (msg)
             {
                 self->pinnedMessage_ =
@@ -2756,8 +2787,14 @@ const HelixPinnedChatMessage *TwitchChannel::getPinnedMessage() const
     return this->pinnedMessage_.get();
 }
 
-void TwitchChannel::clearPinnedMessage()
+void TwitchChannel::clearPinnedMessage(bool announce)
 {
+    // Invalidate an in-flight fetch even if the local pin has not arrived.
+    ++this->pinnedMessageRequestId_;
+    this->pinnedMessageObserved_=true;
+    if(announce && this->pinnedMessage_ && ChatEventObserver::hasStructured())
+        ChatEventObserver::emitStructured(*this,obschat::twitchUnpinEvent(
+            this->getName(),this->pinnedMessage_->messageID,QDateTime::currentMSecsSinceEpoch()));
     if (!this->pinnedMessage_)
     {
         return;
@@ -2782,14 +2819,13 @@ void TwitchChannel::unpinCurrentMessage()
     const auto msgId = this->pinnedMessage_->messageID;
     getHelix()->unpinChatMessage(
         this->roomId(), currentAccount->getUserId(), msgId,
-        [weak = this->weakFromThis()] {
+        [weak = this->weakFromThis(),msgId] {
             auto self = weak.lock();
-            if (!self)
+            if (!self || !self->pinnedMessage_ || self->pinnedMessage_->messageID!=msgId)
             {
                 return;
             }
-            self->pinnedMessage_.reset();
-            self->pinnedMessageChanged.invoke();
+            self->clearPinnedMessage(true);
         },
         [](HelixUnpinMessageError /*error*/, const QString &message) {
             qCWarning(chatterinoTwitch)

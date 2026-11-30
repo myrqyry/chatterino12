@@ -57,12 +57,12 @@ public:
 
     void debug(std::string_view msg) override
     {
-        qCDebug(this->loggingCategory).noquote() << msg;
+        qCDebug(this->loggingCategory).noquote() << QUtf8StringView(msg);
     }
 
     void warn(std::string_view msg) override
     {
-        qCWarning(this->loggingCategory).noquote() << msg;
+        qCWarning(this->loggingCategory).noquote() << QUtf8StringView(msg);
     }
 
 private:

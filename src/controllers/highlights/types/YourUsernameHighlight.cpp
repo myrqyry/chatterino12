@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/YourUsernameHighlight.hpp"
+#include "util/DebugOptional.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "controllers/accounts/AccountController.hpp"
@@ -90,7 +92,7 @@ QDebug operator<<(QDebug dbg, const YourUsernameHighlight &v)
 {
     dbg.nospace() << "YourUsernameHighlight("        //
                   << "name:" << v.name               //
-                  << ',' << "enabled:" << v.enabled  //
+                  << ',' << "enabled:" << debugOptional(v.enabled)  //
                   << ',' << "outcome:" << v.outcome  //
                   << ')';
 

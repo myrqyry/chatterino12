@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QWidget>
+#include <QPixmap>
 
 class QSvgRenderer;
 
@@ -27,7 +28,9 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 
 private:
+    void freezeAnimationIfNeeded();
     QSvgRenderer *renderer_;
+    QPixmap staticFrame_;
 };
 
 }  // namespace chatterino

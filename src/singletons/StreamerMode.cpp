@@ -5,6 +5,7 @@
 #include "singletons/StreamerMode.hpp"
 
 #include "Application.hpp"
+#include "common/HostBroadcastState.hpp"
 #include "common/Literals.hpp"
 #include "common/QLogging.hpp"
 #include "common/Version.hpp"
@@ -193,6 +194,8 @@ private:
 
     QThread thread_;
     QTimer *timer_;
+    bool started_ = false;
+    StreamerModeSetting initialSetting_ = StreamerModeSetting::Disabled;
 
     std::atomic<bool> enabled_ = false;
     mutable std::atomic<uint8_t> timeouts_ = 0;
@@ -233,11 +236,19 @@ void StreamerMode::start()
 
 StreamerModePrivate::StreamerModePrivate(StreamerMode *parent)
     : parent_(parent)
-    , timer_(new QTimer(&this->thread_))
+    , timer_(new QTimer)
 {
     this->thread_.setObjectName("StreamerMode");
-    this->timer_->moveToThread(&this->thread_);
+    // A QThread object belongs to the creating thread, not its worker.
+    // A parented timer cannot move to the worker thread.
+    QObject::connect(&this->thread_, &QThread::finished, this->timer_,
+                     &QObject::deleteLater);
     QObject::connect(this->timer_, &QTimer::timeout, [this] {
+        if (hostbroadcast::get() >= 0)
+        {
+            this->check();
+            return;
+        }
         auto timeouts =
             this->timeouts_.fetch_add(1, std::memory_order::relaxed);
         if (timeouts < SKIPPED_TIMEOUTS)
@@ -250,34 +261,45 @@ StreamerModePrivate::StreamerModePrivate(StreamerMode *parent)
 
     getSettings()->enableStreamerMode.connect(
         [this](auto value) {
-            QMetaObject::invokeMethod(this->thread_.eventDispatcher(), [this,
-                                                                        value] {
-                this->settingChanged(static_cast<StreamerModeSetting>(value));
-            });
+            if (this->started_)
+            {
+                QMetaObject::invokeMethod(this->timer_, [this, value] {
+                    this->settingChanged(static_cast<StreamerModeSetting>(value));
+                }, Qt::QueuedConnection);
+            }
         },
         this->settingConnections_);
 
-    QObject::connect(&this->thread_, &QThread::started, [this] {
-        this->settingChanged(getSettings()->enableStreamerMode.getEnum());
-    });
+    QObject::connect(&this->thread_, &QThread::started, this->timer_,
+                     [this] {
+                         this->settingChanged(this->initialSetting_);
+                     });
 }
 
 void StreamerModePrivate::start()
 {
+    if (this->started_)
+    {
+        return;
+    }
+    this->initialSetting_ = getSettings()->enableStreamerMode.getEnum();
+    this->started_ = true;
+    this->timer_->moveToThread(&this->thread_);
     this->thread_.start();
 }
 
 StreamerModePrivate::~StreamerModePrivate()
 {
-    this->timer_->deleteLater();
-    this->timer_ = nullptr;
-    this->thread_.quit();
-    if (!this->thread_.wait(500))
+    this->settingConnections_.clear();
+    if (!this->started_)
     {
-        qCWarning(chatterinoStreamerMode)
-            << "Failed waiting for thread, terminating it";
-        this->thread_.terminate();
+        delete this->timer_;
+        return;
     }
+    // The running timer is deleted in its own thread by finished().
+    // Join rather than forcibly terminating a thread inside OBS.
+    this->thread_.quit();
+    this->thread_.wait();
 }
 
 bool StreamerModePrivate::isEnabled() const
@@ -322,7 +344,8 @@ void StreamerModePrivate::settingChanged(StreamerModeSetting value)
             QMetaObject::invokeMethod(this->timer_, [this] {
                 if (!this->timer_->isActive())
                 {
-                    this->timer_->start(20s);
+                    this->timer_->start(hostbroadcast::get() >= 0 ? 250ms
+                                                                  : 20s);
                     this->check();
                 }
             });
@@ -336,7 +359,8 @@ void StreamerModePrivate::settingChanged(StreamerModeSetting value)
 
 void StreamerModePrivate::check()
 {
-    this->setEnabled(isBroadcasterSoftwareActive());
+    const auto host = hostbroadcast::get();
+    this->setEnabled(host >= 0 ? host != 0 : isBroadcasterSoftwareActive());
 }
 
 }  // namespace chatterino

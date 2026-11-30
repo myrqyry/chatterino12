@@ -29,7 +29,7 @@ class Window : public BaseWindow
     Q_OBJECT
 
 public:
-    explicit Window(WindowType type, QWidget *parent);
+    explicit Window(WindowType type, QWidget *parent, bool embedded = false);
 
     WindowType getType();
     SplitNotebook &getNotebook();

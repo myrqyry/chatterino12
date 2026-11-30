@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/qt/etc">
+    <file alias="qt.conf">@RES_QT_CONF_PATH@</file>
+  </qresource>
+</RCC>

@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "obs/TwitchRewards.hpp"
+#include "util/ChatEventObserver.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 
 #include "Application.hpp"
@@ -207,7 +209,7 @@ void TwitchIrcServer::initialize()
 
             auto reward = ChannelPointReward(data);
 
-            postToThread([chan, reward] {
+            postToThread([chan, reward, data] {
                 if (isAppAboutToQuit())
                 {
                     return;
@@ -215,6 +217,9 @@ void TwitchIrcServer::initialize()
 
                 if (auto *channel = dynamic_cast<TwitchChannel *>(chan.get()))
                 {
+                    if(ChatEventObserver::hasStructured())
+                        ChatEventObserver::emitStructured(*channel,obschat::twitchRewardEvent(
+                            channel->getName(),data,QDateTime::currentMSecsSinceEpoch()));
                     channel->addChannelPointReward(reward);
                 }
             });
@@ -231,7 +236,7 @@ void TwitchIrcServer::initialize()
                 }
                 if (auto *channel = dynamic_cast<TwitchChannel *>(chan.get()))
                 {
-                    channel->refreshPinnedMessage();
+                    channel->refreshPinnedMessage(true);
                 }
             });
         });
@@ -247,7 +252,7 @@ void TwitchIrcServer::initialize()
                 }
                 if (auto *channel = dynamic_cast<TwitchChannel *>(chan.get()))
                 {
-                    channel->clearPinnedMessage();
+                    channel->clearPinnedMessage(true);
                 }
             });
         });

@@ -5,6 +5,9 @@
 #include "widgets/buttons/Button.hpp"
 
 #include "singletons/Theme.hpp"
+#include "util/HostStyle.hpp"
+#include "widgets/Notebook.hpp"
+#include "widgets/splits/SplitHeader.hpp"
 #include "util/FunctionEventFilter.hpp"
 
 #include <QApplication>
@@ -371,6 +374,12 @@ void Button::showMenu()
 void Button::paintButton(QPainter &painter)
 {
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    auto *hostStyle = this->opaqueContent_ ? nullptr : this->theme->hostStyle();
+    const bool chrome = dynamic_cast<Notebook *>(parentWidget()) ||
+                        dynamic_cast<SplitHeader *>(parentWidget());
+    if (hostStyle && (!chrome || this->mouseOver_ || this->leftMouseButtonDown_ || this->menuVisible_))
+        hostStyle->button(painter, this->rect(), this->enabled_,
+                          this->mouseOver_, this->leftMouseButtonDown_ || this->menuVisible_);
 
     if (this->cachePixmap_)
     {
@@ -409,9 +418,9 @@ void Button::paintButton(QPainter &painter)
         this->paintContent(painter);
     }
 
-    this->fancyPaint(painter);
+    if (!hostStyle) this->fancyPaint(painter);
 
-    if (this->borderColor_.isValid())
+    if (!hostStyle && this->borderColor_.isValid())
     {
         painter.setRenderHint(QPainter::Antialiasing, false);
         painter.setPen(this->borderColor_);

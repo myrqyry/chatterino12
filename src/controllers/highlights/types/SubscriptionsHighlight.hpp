@@ -27,7 +27,7 @@ struct SubscriptionsHighlight {
     static constexpr QStringView ID = u"subscriptions";
     static constexpr QStringView TYPE_NAME = u"Subscriptions";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
 
     static constexpr QStringView DEFAULT_NAME = u"Subscriptions";
 

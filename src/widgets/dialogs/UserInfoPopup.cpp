@@ -1329,7 +1329,7 @@ void UserInfoPopup::loadAvatar(const QString &userID, const QString &pictureURL,
     {
         QNetworkRequest req(pictureURL);
         req.setHeader(QNetworkRequest::UserAgentHeader, "Chatterino");
-        static auto *manager = new QNetworkAccessManager();
+        auto *manager = new QNetworkAccessManager(this);
         auto *reply = manager->get(req);
 
         QObject::connect(reply, &QNetworkReply::finished, this,
@@ -1420,7 +1420,7 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick)
 
             // We're using this manager instead of the one provided
             // in NetworkManager, because we're on a different thread.
-            static auto *manager = new QNetworkAccessManager();
+            auto *manager = new QNetworkAccessManager(this);
             auto *reply = manager->get(req);
 
             QObject::connect(reply, &QNetworkReply::finished, this,
@@ -1920,7 +1920,7 @@ void UserInfoPopup::loadCurrentAvatar()
         auto uid = this->userId_;
         if (uid.startsWith(u"kick:"))
         {
-            uid.slice(5);
+            uid.remove(0, 5);
         }
         this->loadAvatar(uid, this->helixAvatarUrl_, this->isKick_);
     }

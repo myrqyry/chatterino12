@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/FilterHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -13,7 +14,7 @@
 namespace chatterino::highlights {
 
 FilterHighlight::FilterHighlight(QStringView _id)
-    : id(_id)
+    : id(_id.toString())
 {
     this->rebuildFilter();
 }
@@ -68,7 +69,7 @@ QDebug operator<<(QDebug dbg, const FilterHighlight &v)
 {
     dbg.nospace() << "FilterHighlight("
                   << "name:" << v.name << ',' << "pattern:" << v.filterText
-                  << ',' << "enabled:" << v.enabled << ','
+                  << ',' << "enabled:" << debugOptional(v.enabled) << ','
                   << "outcome:" << v.outcome << ')';
 
     return dbg;

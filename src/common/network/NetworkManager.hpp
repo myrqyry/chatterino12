@@ -7,7 +7,11 @@
 #include <QNetworkAccessManager>
 #include <QThread>
 
+#include <memory>
+
 namespace chatterino {
+
+class NetworkData;
 
 class NetworkManager : public QObject
 {
@@ -19,6 +23,7 @@ public:
 
     static void init();
     static void deinit();
+    static void submit(std::shared_ptr<NetworkData> data);
 };
 
 }  // namespace chatterino

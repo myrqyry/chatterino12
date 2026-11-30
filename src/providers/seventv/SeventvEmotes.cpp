@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/seventv/SeventvEmotes.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/Literals.hpp"

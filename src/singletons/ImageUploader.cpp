@@ -5,6 +5,7 @@
 #include "singletons/ImageUploader.hpp"
 
 #include "Application.hpp"
+#include "util/AsyncRuntime.hpp"
 #include "common/Channel.hpp"
 #include "common/Env.hpp"
 #include "common/network/NetworkRequest.hpp"
@@ -275,7 +276,7 @@ void ImageUploader::handleSuccessfulUpload(const NetworkResult &result,
     }
     else
     {
-        QTimer::singleShot(UPLOAD_DELAY, [channel, textEdit, this]() {
+        AsyncRuntime::schedule(std::chrono::milliseconds(UPLOAD_DELAY), [channel, textEdit, this]() {
             this->sendImageUploadRequest(this->uploadQueue_.front(), channel,
                                          textEdit);
             this->uploadQueue_.pop();

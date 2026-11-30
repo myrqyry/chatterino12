@@ -46,6 +46,11 @@ public:
     Args() = default;
     explicit Args(const QApplication &app);
 
+    // Do not parse the host's command line or use the host's application paths.
+    static Args forEmbeddedHost(const QString &configDirectory);
+
+    bool embeddedInHost{};
+
     bool printVersion{};
 
     bool crashRecovery{};
@@ -78,7 +83,10 @@ public:
     bool useLocalEventsub = false;
 #endif
 
-    QStringList currentArguments() const;
+    QStringList currentArguments() const
+    {
+        return this->currentArguments_;
+    }
     std::optional<WindowLayout> makeCustomChannelLayout(
         const QString &windowLayoutFile) const;
 

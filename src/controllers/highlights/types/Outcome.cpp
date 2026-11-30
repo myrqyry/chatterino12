@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/Outcome.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/Sounds.hpp"
 #include "util/RapidjsonHelpers.hpp"
@@ -92,8 +93,8 @@ QDebug operator<<(QDebug dbg, const Outcome &v)
         backgroundColor = *backgroundColorPtr;
     }
     dbg.nospace() << "Outcome("
-                  << "showInMentions:" << v.showInMentions << ','
-                  << "alert:" << v.alert << ',' << "sound:" << v.sound << " ("
+                  << "showInMentions:" << debugOptional(v.showInMentions) << ','
+                  << "alert:" << debugOptional(v.alert) << ',' << "sound:" << v.sound << " ("
                   << v.soundURL << "),"
                   << "backgroundColor:" << backgroundColor << ')';
 

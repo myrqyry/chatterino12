@@ -101,7 +101,7 @@ void NotificationController::playSound() const
         getSettings()->notificationCustomSound
             ? QUrl::fromLocalFile(
                   getSettings()->notificationPathSound.getValue())
-            : QUrl("qrc:/sounds/ping2.wav");
+            : QUrl("qrc:/chatterino7/sounds/ping2.wav");
 
     getApp()->getSound()->play(highlightSoundUrl);
 }

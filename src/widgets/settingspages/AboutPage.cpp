@@ -5,6 +5,7 @@
 #include "widgets/settingspages/AboutPage.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "common/Version.hpp"
@@ -43,7 +44,7 @@ AboutPage::AboutPage()
     auto layout = widget.setLayoutType<QVBoxLayout>();
     {
         QPixmap pixmap;
-        pixmap.load(":/settings/aboutlogo.png");
+        pixmap.load(":/chatterino7/settings/aboutlogo.png");
 
         auto logo = layout.emplace<QLabel>().assign(&this->logo_);
         logo->setPixmap(pixmap);
@@ -63,6 +64,9 @@ AboutPage::AboutPage()
             QString string =
                 version.buildString() % "<br>" % version.runningString();
 
+            if (getApp()->getArgs().embeddedInHost)
+                string.prepend("Chatterino12 native OBS module<br>Updates are "
+                               "installed as OBS plugins.<br>");
             if (!version.extraString().isEmpty())
             {
                 string += "<br>" % version.extraString();
@@ -88,6 +92,12 @@ AboutPage::AboutPage()
         {
             auto l = aboutChatterino.emplace<QVBoxLayout>();
 
+            if (getApp()->getArgs().embeddedInHost)
+                l.emplace<QLabel>(
+                     "Open <a "
+                     "href=\"https://myrqyry.github.io/overlay-kit/\">Overlay "
+                     "Kit Studio</a> for OBS browser overlays.")
+                    ->setOpenExternalLinks(true);
             // clang-format off
             l.emplace<QLabel>("Chatterino Wiki can be found <a href=\"" % LINK_CHATTERINO_WIKI % "\">here</a>")->setOpenExternalLinks(true);
             l.emplace<QLabel>("All about Chatterino's <a href=\"" % LINK_CHATTERINO_FEATURES % "\">features</a>")->setOpenExternalLinks(true);
@@ -103,73 +113,73 @@ AboutPage::AboutPage()
             auto form = licenses.emplace<QFormLayout>();
 
             addLicense(form.getElement(), "Qt Framework", "https://www.qt.io",
-                       ":/licenses/qt_lgpl-3.0.txt");
+                       ":/chatterino7/licenses/qt_lgpl-3.0.txt");
             addLicense(form.getElement(), "Boost", "https://www.boost.org/",
-                       ":/licenses/boost_boost.txt");
+                       ":/chatterino7/licenses/boost_boost.txt");
             addLicense(form.getElement(), "LibCommuni",
                        "https://github.com/communi/libcommuni",
-                       ":/licenses/libcommuni_BSD3.txt");
+                       ":/chatterino7/licenses/libcommuni_BSD3.txt");
             addLicense(form.getElement(), "OpenSSL", "https://www.openssl.org/",
-                       ":/licenses/openssl.txt");
+                       ":/chatterino7/licenses/openssl.txt");
             addLicense(form.getElement(), "RapidJson", "https://rapidjson.org/",
-                       ":/licenses/rapidjson.txt");
+                       ":/chatterino7/licenses/rapidjson.txt");
             addLicense(form.getElement(), "Pajlada/Settings",
                        "https://github.com/pajlada/settings",
-                       ":/licenses/pajlada_settings.txt");
+                       ":/chatterino7/licenses/pajlada_settings.txt");
             addLicense(form.getElement(), "Pajlada/Signals",
                        "https://github.com/pajlada/signals",
-                       ":/licenses/pajlada_signals.txt");
+                       ":/chatterino7/licenses/pajlada_signals.txt");
             addLicense(form.getElement(), "Pajlada/Serialize",
                        "https://github.com/pajlada/serialize",
-                       ":/licenses/pajlada_serialize.txt");
+                       ":/chatterino7/licenses/pajlada_serialize.txt");
             addLicense(form.getElement(), "lrucache",
                        "https://github.com/lamerman/cpp-lru-cache",
-                       ":/licenses/lrucache.txt");
+                       ":/chatterino7/licenses/lrucache.txt");
             addLicense(form.getElement(), "magic_enum",
                        "https://github.com/Neargye/magic_enum",
-                       ":/licenses/magic_enum.txt");
+                       ":/chatterino7/licenses/magic_enum.txt");
             addLicense(form.getElement(), "semver",
                        "https://github.com/Neargye/semver",
-                       ":/licenses/semver.txt");
+                       ":/chatterino7/licenses/semver.txt");
             addLicense(form.getElement(), "miniaudio",
                        "https://github.com/mackron/miniaudio",
-                       ":/licenses/miniaudio.txt");
+                       ":/chatterino7/licenses/miniaudio.txt");
 #ifdef CHATTERINO_HAVE_PLUGINS
             addLicense(form.getElement(), "lua", "https://lua.org",
-                       ":/licenses/lua.txt");
+                       ":/chatterino7/licenses/lua.txt");
 #endif
 #ifdef CHATTERINO_WITH_CRASHPAD
             addLicense(form.getElement(), "sentry-crashpad",
                        "https://github.com/getsentry/crashpad",
-                       ":/licenses/crashpad.txt");
+                       ":/chatterino7/licenses/crashpad.txt");
 #endif
             addLicense(form.getElement(), "Fluent icons",
                        "https://github.com/microsoft/fluentui-system-icons",
-                       ":/licenses/fluenticons.txt");
+                       ":/chatterino7/licenses/fluenticons.txt");
             addLicense(form.getElement(), "KImageFormats",
                        "https://invent.kde.org/frameworks/kimageformats",
-                       ":/licenses/kimageformats.txt");
+                       ":/chatterino7/licenses/kimageformats.txt");
 #ifdef CHATTERINO_USING_NONSTD_EXPECTED
             addLicense(form.getElement(), "expected-lite",
                        "https://github.com/martinmoene/expected-lite",
-                       ":/licenses/expected-lite.txt");
+                       ":/chatterino7/licenses/expected-lite.txt");
 #endif
             addLicense(form.getElement(), "certify",
                        "https://github.com/djarek/certify",
-                       ":/licenses/certify.txt");
+                       ":/chatterino7/licenses/certify.txt");
 #ifdef CHATTERINO_USING_HOWARD_HINNANTS_DATE
             addLicense(form.getElement(), "Howard Hinnant's date.h",
                        "https://github.com/HowardHinnant/date",
-                       ":/licenses/howard-hinnant-date.txt");
+                       ":/chatterino7/licenses/howard-hinnant-date.txt");
 #endif
             addLicense(form.getElement(), "{fmt}", "https://fmt.dev",
-                       ":/licenses/fmtlib.txt");
+                       ":/chatterino7/licenses/fmtlib.txt");
             addLicense(form.getElement(), "Unicode",
                        "https://www.unicode.org/copyright.html",
-                       ":/licenses/unicode.txt");
+                       ":/chatterino7/licenses/unicode.txt");
 #ifdef CHATTERINO_WITH_SPELLCHECK
             addLicense(form.getElement(), "Hunspell",
-                       "https://hunspell.github.io", ":/licenses/hunspell.txt");
+                       "https://hunspell.github.io", ":/chatterino7/licenses/hunspell.txt");
 #endif
         }
 
@@ -196,7 +206,7 @@ AboutPage::AboutPage()
         {
             auto l = contributors.emplace<FlowLayout>();
 
-            QFile contributorsFile(":/contributors.txt");
+            QFile contributorsFile(":/chatterino7/contributors.txt");
             if (!contributorsFile.open(QFile::ReadOnly))
             {
                 assert(false && "Resources not loaded");
@@ -253,7 +263,7 @@ AboutPage::AboutPage()
                     if (avatarUrl.isEmpty())
                     {
                         // TODO: or anon.png
-                        avatarPixmap.load(":/avatars/anon.png");
+                        avatarPixmap.load(":/chatterino7/avatars/anon.png");
                     }
                     else
                     {

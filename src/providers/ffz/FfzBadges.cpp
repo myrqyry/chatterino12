@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/ffz/FfzBadges.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/network/NetworkRequest.hpp"

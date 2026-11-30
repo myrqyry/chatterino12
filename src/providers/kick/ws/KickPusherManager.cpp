@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/kick/ws/KickPusherManager.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/QLogging.hpp"
@@ -88,7 +89,7 @@ void KickPusherClient::onMessageUi(const QByteArray &msg)
         boost::json::parse(std::string_view(msg.data(), msg.size()), ec);
     if (ec)
     {
-        qCWarning(chatterinoKick) << "Failed to parse message:" << ec.message();
+        qCWarning(chatterinoKick) << "Failed to parse message:" << QUtf8StringView(ec.message());
         return;
     }
     BoostJsonValue rootRef(rootJv);
@@ -148,9 +149,9 @@ void KickPusherClient::onMessageUi(const QByteArray &msg)
             if (!handled)
             {
                 qCWarning(chatterinoKick).noquote()
-                    << "Unknown event" << event << "isApp:" << isApp
-                    << "channel:" << rootObj["channel"].toStringView()
-                    << "data:" << dataStr;
+                    << "Unknown event" << QUtf8StringView(event) << "isApp:" << isApp
+                    << "channel:" << QUtf8StringView(rootObj["channel"].toStringView())
+                    << "data:" << QUtf8StringView(dataStr);
             }
         }
     }

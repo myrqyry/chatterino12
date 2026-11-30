@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "Application.hpp"
+#include <QStringBuilder>
 #include "common/Channel.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"

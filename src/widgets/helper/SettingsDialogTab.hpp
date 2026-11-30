@@ -24,6 +24,7 @@ enum class SettingsTabId {
     Highlights,
     Moderation,
     About,
+    HostIntegration,
 };
 
 class SettingsDialogTab : public BaseWidget

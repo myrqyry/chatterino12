@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/WhispersHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -33,7 +34,7 @@ QDebug operator<<(QDebug dbg, const WhispersHighlight &v)
 {
     dbg.nospace() << "WhispersHighlight("            //
                   << "name:" << v.name               //
-                  << ',' << "enabled:" << v.enabled  //
+                  << ',' << "enabled:" << debugOptional(v.enabled)  //
                   << ',' << "outcome:" << v.outcome  //
                   << ')';
 

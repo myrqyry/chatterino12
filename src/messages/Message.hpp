@@ -16,6 +16,7 @@
 #include <cinttypes>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -23,6 +24,7 @@ class QJsonObject;
 
 namespace chatterino {
 class MessageElement;
+struct Emote;
 class MessageThread;
 class TwitchBadge;
 class ScrollbarHighlight;
@@ -55,6 +57,18 @@ struct Message {
     QString id;
     QString searchText;
     QString messageText;
+    // UTF-16 ranges in messageText, produced by the actual content parser.
+    // The element index survives a zero-width layer merge and message clone.
+    struct EmoteSpan {
+        size_t elementIndex;
+        qsizetype start;
+        qsizetype end;
+        std::shared_ptr<const Emote> cheerArtwork;
+        int cheerBits=0;
+        QString cheerText;
+    };
+    std::optional<std::vector<EmoteSpan>> emoteSpans;
+
     // TODO: This field is used ambiguously, it could use a comment or a name change to
     // clarify the intent of the field
     QString loginName;

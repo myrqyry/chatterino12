@@ -113,7 +113,8 @@ void appendTwitchGifOccurrence(QStringView gif,
     // A single entry looks like "<range>|<gifID>|<gifURL>".
     auto [range, rest] = splitOnce(gif, u'|');
     auto [id, link] = splitOnce(rest, u'|');
-    if (link.empty())
+    static const QRegularExpression validId("^[A-Za-z0-9]{1,128}$");
+    if (link.empty() || !validId.match(id.toString()).hasMatch())
     {
         qCWarning(chatterinoTwitch) << "Invalid gif:" << gif;
         return;

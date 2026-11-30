@@ -17,6 +17,8 @@
 namespace chatterino {
 
 inline constexpr int NOTEBOOK_TAB_HEIGHT = 28;
+inline constexpr int EMBEDDED_NOTEBOOK_TAB_HEIGHT = 22;
+int notebookTabHeight();
 
 class SplitContainer;
 

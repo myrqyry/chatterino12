@@ -1,6 +1,8 @@
 #include "providers/kick/KickApi.hpp"
 
 #include "common/network/NetworkRequest.hpp"
+#include "util/Helpers.hpp"
+#include <QStringBuilder>
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
 #include "util/BoostJsonWrap.hpp"
@@ -103,7 +105,7 @@ void getJsonNoAuth(
             if (ec)
             {
                 qCWarning(chatterinoKick)
-                    << "Failed to parse API response:" << ec.message();
+                    << "Failed to parse API response:" << QUtf8StringView(ec.message());
                 cb(makeUnexpected(
                     std::pair(0U, u"Failed to parse API response: "_s %
                                       QString::fromStdString(ec.message()))));
@@ -421,7 +423,7 @@ void KickApi::getChannels(std::span<uint64_t> userIDs,
         path += QString::number(id);
         path += '&';
     }
-    path.removeLast();
+    removeLastQS(path);
 
     this->getJson(path, std::move(cb));
 }
@@ -539,7 +541,7 @@ void KickApi::doRequest(NetworkRequest &&req, Callback<T> cb)
             if (ec)
             {
                 qCWarning(chatterinoKick)
-                    << "Failed to parse API response:" << ec.message();
+                    << "Failed to parse API response:" << QUtf8StringView(ec.message());
                 cb(makeUnexpected(u"Failed to parse API response: "_s %
                                   QString::fromStdString(ec.message())));
                 return;

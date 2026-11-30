@@ -1,0 +1,1 @@
+MingCute icons from Colorway vendor assets, upstream https://github.com/mingcute-design/mingcute-icons revision ca98bb55513a22ff0dab713aaf7870b512944653. Apache-2.0. Replaced currentColor with white for Qt mask rendering; original geometry retained. See LICENSES/MingCute-Apache-2.0.txt.

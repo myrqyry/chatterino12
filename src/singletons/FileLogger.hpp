@@ -8,7 +8,7 @@
 
 #include <QFile>
 #include <QString>
-#include <QtLogging>
+#include <QtCore/qlogging.h>
 
 #include <memory>
 #include <mutex>

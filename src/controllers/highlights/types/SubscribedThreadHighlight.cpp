@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/SubscribedThreadHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -36,7 +37,7 @@ QDebug operator<<(QDebug dbg, const SubscribedThreadHighlight &v)
 {
     dbg.nospace() << "SubscribedThreadHighlight("    //
                   << "name:" << v.name               //
-                  << ',' << "enabled:" << v.enabled  //
+                  << ',' << "enabled:" << debugOptional(v.enabled)  //
                   << ',' << "outcome:" << v.outcome  //
                   << ')';
 

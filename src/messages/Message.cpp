@@ -52,6 +52,7 @@ std::shared_ptr<Message> Message::clone() const
     cloned->id = this->id;
     cloned->searchText = this->searchText;
     cloned->messageText = this->messageText;
+    cloned->emoteSpans = this->emoteSpans;
     cloned->loginName = this->loginName;
     cloned->displayName = this->displayName;
     cloned->localizedName = this->localizedName;

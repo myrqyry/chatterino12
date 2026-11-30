@@ -21,7 +21,7 @@ TEST(HighlightSounds, Resolve)
     const auto &ping2 = *oPing2;
     ASSERT_EQ(ping2.id, "001-ping2");
     ASSERT_EQ(ping2.displayName, "Chatterino default");
-    ASSERT_EQ(ping2.resourcePath, QUrl{"qrc:/sounds/ping2.wav"});
+    ASSERT_EQ(ping2.resourcePath, QUrl{"qrc:/chatterino7/sounds/ping2.wav"});
 }
 
 }  // namespace chatterino::highlights

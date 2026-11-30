@@ -95,6 +95,8 @@ public:
     void repaintGifEmotes();
 
     Window &getMainWindow();
+    void setEmbeddedParent(QWidget *parent);
+    void destroyEmbeddedWindows();
 
     // Returns a pointer to the last selected window.
     // Edge cases:
@@ -205,6 +207,7 @@ private:
     QSet<size_t> usedPopupIDs;
 
     std::unique_ptr<FramelessEmbedWindow> framelessEmbedWindow_;
+    QWidget *embeddedParent_{};
     Window *mainWindow_{};
     Window *selectedWindow_{};
 

@@ -95,6 +95,15 @@ void parseEmoteSetInto(const QJsonObject &emoteSet, const QString &kind,
                         QString("%1<br>%2 FFZ Emote<br>By: %3")
                             .arg(name.string, kind, author.string),
                         emote);
+        emote.id = id;
+        emote.author = author;
+        if (emoteJson["modifier"].toBool())
+        {
+            auto flags = emoteJson["modifier_flags"].toInteger(0);
+            emote.modifierFlags = flags >= 0 && flags <= UINT32_MAX
+                                      ? static_cast<uint32_t>(flags) : 0u;
+            emote.zeroWidth = true;
+        }
         emote.homePage =
             Url{QString("https://www.frankerfacez.com/emoticon/%1-%2")
                     .arg(id.string)

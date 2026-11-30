@@ -27,10 +27,10 @@ void Model::updateRow(const AnyHighlight &highlight,
     auto soundIcon = [highlight] {
         if (shouldPlaySound(highlight))
         {
-            return QIcon{":/buttons/music-note-1.svg"};
+            return QIcon{":/chatterino7/buttons/music-note-1.svg"};
         }
 
-        return QIcon{":/buttons/speaker-mute.svg"};
+        return QIcon{":/chatterino7/buttons/speaker-mute.svg"};
     }();
 
     auto enabled = isEnabled(highlight);
@@ -143,7 +143,7 @@ AnyHighlight Model::getItemFromRow(std::vector<QStandardItem *> &row,
 {
     (void)original;  // unused
 
-    auto item = get<AnyHighlight>(row[Column::Enabled]->data(DATA_ROLE));
+    auto item = row[Column::Enabled]->data(DATA_ROLE).value<AnyHighlight>();
 
     if (role.has_value() && role.value() == Qt::CheckStateRole &&
         index.has_value() && index.value().column() == Column::Enabled)

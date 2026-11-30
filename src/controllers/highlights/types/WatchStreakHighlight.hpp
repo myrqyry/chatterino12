@@ -28,7 +28,7 @@ struct WatchStreakHighlight {
     static constexpr QStringView ID = u"watchstreak";
     static constexpr QStringView TYPE_NAME = u"Watch Streak";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
 
     static constexpr QStringView DEFAULT_NAME = u"Watch Streaks";
 

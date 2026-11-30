@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/splits/SplitHeader.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/network/NetworkCommon.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
@@ -22,6 +24,7 @@
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
 #include "singletons/Theme.hpp"
+#include "util/HostStyle.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/FormatTime.hpp"
 #include "util/Helpers.hpp"
@@ -363,22 +366,22 @@ void SplitHeader::initializeLayout()
 
     this->moderationButton_ = new SvgButton(
         {
-            .dark = ":/buttons/moderationDisabled-darkMode.svg",
-            .light = ":/buttons/moderationDisabled-lightMode.svg",
+            .dark = ":/chatterino7/buttons/moderationDisabled-darkMode.svg",
+            .light = ":/chatterino7/buttons/moderationDisabled-lightMode.svg",
         },
         this, {5, 5});
 
     this->chattersButton_ = new SvgButton(
         {
-            .dark = ":/buttons/chatters-darkMode.svg",
-            .light = ":/buttons/chatters-lightMode.svg",
+            .dark = ":/chatterino7/buttons/chatters-darkMode.svg",
+            .light = ":/chatterino7/buttons/chatters-lightMode.svg",
         },
         this, {4, 4});
 
     this->pinButton_ = new SvgButton(
         {
-            .dark = ":/buttons/pinnedMessage-chat.svg",
-            .light = ":/buttons/pinnedMessage-chat.svg",
+            .dark = ":/chatterino7/buttons/pinnedMessage-chat.svg",
+            .light = ":/chatterino7/buttons/pinnedMessage-chat.svg",
         },
         this, {4, 4});
     this->pinButton_->setToolTip(QStringLiteral("Toggle pinned message"));
@@ -517,7 +520,9 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
         h->getDisplaySequence(HotkeyCategory::Window, "popup", {{"split"}}),
         this->split_, &Split::popup);
     menu->addAction(
-        "Popup overlay",
+        getApp()->getArgs().embeddedInHost
+            ? "Desktop chat overlay (not an OBS source)"
+            : "Popup overlay",
         h->getDisplaySequence(HotkeyCategory::Split, "popupOverlay"),
         this->split_, &Split::showOverlayWindow);
     menu->addAction(u"Search…"_s,
@@ -593,8 +598,9 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
             ->setVisible(twitchChannel->isLive());
     }
 
-    if (this->split_->getIndirectChannel().getType() ==
-        Channel::Type::TwitchWatching)
+    if (!getApp()->getArgs().embeddedInHost &&
+        this->split_->getIndirectChannel().getType() ==
+            Channel::Type::TwitchWatching)
     {
         menu->addAction("Reset /watching", this->split_, [] {
             if (!getApp()->getTwitch()->getWatchingChannel().get()->isEmpty())
@@ -998,7 +1004,7 @@ void SplitHeader::handleChannelChanged()
 
 void SplitHeader::scaleChangedEvent(float scale)
 {
-    int w = int(BUTTON_WIDTH * scale);
+    int w = int((getApp()->getArgs().embeddedInHost ? 22 : BUTTON_WIDTH) * scale);
     int addSplitWidth = int(ADD_SPLIT_BUTTON_WIDTH * scale);
 
     this->setFixedHeight(w);
@@ -1047,7 +1053,9 @@ void SplitHeader::updateChannelText()
 
     if (indirectChannel.getType() == Channel::Type::TwitchWatching)
     {
-        title = "watching: " + (title.isEmpty() ? "none" : title);
+        title = getApp()->getArgs().embeddedInHost
+                    ? "Choose a chat channel"
+                    : "watching: " + (title.isEmpty() ? "none" : title);
     }
 
     if (auto *twitchChannel =
@@ -1165,15 +1173,15 @@ void SplitHeader::updateIcons()
         if (moderationMode)
         {
             this->moderationButton_->setSource({
-                .dark = ":/buttons/moderationEnabled-darkMode.svg",
-                .light = ":/buttons/moderationEnabled-lightMode.svg",
+                .dark = ":/chatterino7/buttons/moderationEnabled-darkMode.svg",
+                .light = ":/chatterino7/buttons/moderationEnabled-lightMode.svg",
             });
         }
         else
         {
             this->moderationButton_->setSource({
-                .dark = ":/buttons/moderationDisabled-darkMode.svg",
-                .light = ":/buttons/moderationDisabled-lightMode.svg",
+                .dark = ":/chatterino7/buttons/moderationDisabled-darkMode.svg",
+                .light = ":/chatterino7/buttons/moderationDisabled-lightMode.svg",
             });
         }
 
@@ -1215,6 +1223,15 @@ void SplitHeader::paintEvent(QPaintEvent * /*event*/)
         border = this->theme->splits.header.focusedBorder;
     }
 
+    if (this->theme->hostStyle())
+    {
+        // A channel header is a surface, not a focused push button.
+        painter.fillRect(this->rect(), this->theme->window.background);
+        QColor separator = this->theme->window.text;
+        separator.setAlpha(35);
+        painter.fillRect(0, height()-1, width(), 1, separator);
+        return;
+    }
     painter.fillRect(this->rect(), background);
     painter.setPen(border);
     painter.drawRect(0, 0, this->width() - 1, this->height() - 2);

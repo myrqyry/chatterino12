@@ -27,7 +27,7 @@ struct ChannelPointsHighlight {
     static constexpr QStringView ID = u"channelpoints";
     static constexpr QStringView TYPE_NAME = u"Channel point redemption";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
 
     static constexpr QStringView DEFAULT_NAME = u"Channel Point Redemptions";
 

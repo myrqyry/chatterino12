@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/WatchStreakHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -31,7 +32,7 @@ QDebug operator<<(QDebug dbg, const WatchStreakHighlight &v)
 {
     dbg.nospace() << "WatchStreakHighlight("         //
                   << "name:" << v.name               //
-                  << ',' << "enabled:" << v.enabled  //
+                  << ',' << "enabled:" << debugOptional(v.enabled)  //
                   << ',' << "outcome:" << v.outcome  //
                   << ')';
 

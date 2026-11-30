@@ -25,7 +25,7 @@ namespace chatterino::highlights {
 struct InvalidHighlight {
     static constexpr QStringView ID = u"invalid";
     static constexpr QStringView TYPE_NAME = u"Invalid";
-    static constexpr QStringView ICON_RESOURCE = u":/buttons/cancel.svg";
+    static constexpr QStringView ICON_RESOURCE = u":/chatterino7/buttons/cancel.svg";
 
     static constexpr QStringView DEFAULT_NAME = u"Invalid";
 

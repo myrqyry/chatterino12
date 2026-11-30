@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/BadgeHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -32,7 +33,7 @@ const QList<DisplayBadge> &twitchBadges()
 }
 
 BadgeHighlight::BadgeHighlight(QStringView _id)
-    : id(_id)
+    : id(_id.toString())
 {
     this->rebuildBadgeCheck();
 }
@@ -115,7 +116,7 @@ QDebug operator<<(QDebug dbg, const BadgeHighlight &v)
 {
     dbg.nospace() << "BadgeHighlight("
                   << "name:" << v.name << ',' << "badgeName:" << v.badgeName
-                  << ',' << "enabled:" << v.enabled << ','
+                  << ',' << "enabled:" << debugOptional(v.enabled) << ','
                   << "outcome:" << v.outcome << ')';
 
     return dbg;

@@ -18,6 +18,7 @@ set(SOURCE_FILES
 
         common/Args.cpp
         common/Args.hpp
+        common/EmbeddedHostArgs.cpp
         common/ChannelChatters.cpp
         common/ChannelChatters.hpp
         common/Channel.cpp
@@ -644,6 +645,8 @@ set(SOURCE_FILES
         util/AbandonObject.hpp
         util/AttachToConsole.cpp
         util/AttachToConsole.hpp
+        util/AsyncRuntime.cpp
+        util/AsyncRuntime.hpp
         util/Backup.cpp
         util/Backup.hpp
         util/BadgeRegistry.cpp
@@ -1121,6 +1124,8 @@ if (BUILD_APP)
         add_executable(${EXECUTABLE_PROJECT} main.cpp)
     endif()
     
+    target_sources(${EXECUTABLE_PROJECT} PRIVATE "${CMAKE_BINARY_DIR}/autogen/standalone_qt_conf.qrc")
+
     if (CHATTERINO_WITH_AVIF_PLUGIN)
         target_link_libraries(${EXECUTABLE_PROJECT} PRIVATE kimageformats)
         target_compile_definitions(${EXECUTABLE_PROJECT} PRIVATE CHATTERINO_WITH_AVIF_PLUGIN)
@@ -1262,6 +1267,12 @@ set_target_properties(${LIBRARY_PROJECT}
     AUTORCC ON
     AUTOUIC ON
     )
+
+# Qt 6.4 moc cannot parse GCC 13's C++20 concepts with compiler
+# predefines imported. Keep this workaround local to our object library.
+if(BUILD_WITH_QT6 AND Qt6_VERSION VERSION_LESS "6.5" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "13")
+    set_property(TARGET ${LIBRARY_PROJECT} PROPERTY AUTOMOC_COMPILER_PREDEFINES OFF)
+endif()
 
 # The version project has definitions about the build.
 # To avoid recompilations because of changing preprocessor definitions,
@@ -1523,3 +1534,60 @@ if (DOXYGEN_FOUND)
         ${CMAKE_CURRENT_LIST_DIR}
     )
 endif ()
+
+option(BUILD_OBS_HOST_TESTS "Build linked native host lifecycle regression tests" OFF)
+if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-streamer-mode-test ../tests/obs-host/StreamerModeTest.cpp)
+    target_link_libraries(obs-host-streamer-mode-test PRIVATE ${LIBRARY_PROJECT})
+endif()
+if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-window-test ../tests/obs-host/EmbeddedWindowTest.cpp)
+    target_link_libraries(obs-host-window-test PRIVATE ${LIBRARY_PROJECT})
+endif()
+if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-safety-test ../tests/obs-host/HostSafetyTest.cpp)
+    target_link_libraries(obs-host-safety-test PRIVATE ${LIBRARY_PROJECT})
+endif()
+if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-network-shutdown-test ../tests/obs-host/NetworkShutdownTest.cpp)
+    target_link_libraries(obs-host-network-shutdown-test PRIVATE ${LIBRARY_PROJECT})
+endif()
+if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-async-test ../tests/obs-host/AsyncRuntimeTest.cpp)
+    target_link_libraries(obs-host-async-test PRIVATE ${LIBRARY_PROJECT})
+endif()
+
+if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-chat-event-test ../tests/obs-host/ChatEventTest.cpp)
+    target_link_libraries(obs-host-chat-event-test PRIVATE ${LIBRARY_PROJECT})
+endif()
+
+if(BUILD_OBS_PLUGIN)
+    if(CHATTERINO_STATIC_QT_BUILD OR CHATTERINO_UPDATER OR BUILD_WITH_CRASHPAD)
+        message(FATAL_ERROR "OBS modules must use the host's dynamic Qt, no standalone updater or crash handler")
+    endif()
+    find_package(libobs CONFIG REQUIRED)
+    find_package(obs-frontend-api CONFIG REQUIRED)
+    if(BUILD_OBS_HOST_TESTS)
+        add_executable(obs-host-chat-bridge-test ../tests/obs-host/ChatBridgeIntegrationTest.cpp)
+        target_link_libraries(obs-host-chat-bridge-test PRIVATE ${LIBRARY_PROJECT} OBS::libobs)
+    endif()
+    add_library(chatterino7-obs MODULE obs/Plugin.cpp)
+    target_link_libraries(chatterino7-obs PRIVATE ${LIBRARY_PROJECT}
+                          OBS::libobs OBS::obs-frontend-api)
+    set_target_properties(chatterino7-obs PROPERTIES PREFIX "")
+    if(UNIX AND NOT APPLE)
+        target_link_options(chatterino7-obs PRIVATE
+            "LINKER:--version-script,${CMAKE_CURRENT_SOURCE_DIR}/obs/exports.map"
+            "LINKER:--no-undefined")
+        set_property(TARGET chatterino7-obs APPEND PROPERTY LINK_DEPENDS
+                     "${CMAKE_CURRENT_SOURCE_DIR}/obs/exports.map")
+        # Component-only install: no standalone executable or Qt runtime.
+        install(TARGETS chatterino7-obs LIBRARY DESTINATION bin/64bit
+                COMPONENT OBSModule)
+        install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION data
+                COMPONENT OBSModule)
+        install(DIRECTORY "${CMAKE_SOURCE_DIR}/LICENSES/" DESTINATION data/LICENSES
+                COMPONENT OBSModule FILES_MATCHING PATTERN "*.txt")
+    endif()
+endif()

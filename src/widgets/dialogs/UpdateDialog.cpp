@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/dialogs/UpdateDialog.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/Version.hpp"

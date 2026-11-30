@@ -67,12 +67,12 @@ private:
 
     SvgButton *pinButton_{};
     SvgButton::Src pinDisabledSource_{
-        .dark = ":/buttons/pinDisabled-darkMode.svg",
-        .light = ":/buttons/pinDisabled-lightMode.svg",
+        .dark = ":/chatterino7/buttons/pinDisabled-darkMode.svg",
+        .light = ":/chatterino7/buttons/pinDisabled-lightMode.svg",
     };
     SvgButton::Src pinEnabledSource_{
-        .dark = ":/buttons/pinEnabled.svg",
-        .light = ":/buttons/pinEnabled.svg",
+        .dark = ":/chatterino7/buttons/pinEnabled.svg",
+        .light = ":/chatterino7/buttons/pinEnabled.svg",
     };
     bool isPinned_ = false;
 };

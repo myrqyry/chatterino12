@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/helper/SettingsDialogTab.hpp"
+#include "Application.hpp"
+#include "common/Args.hpp"
+#include "singletons/Theme.hpp"
+#include <QSvgRenderer>
 
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/settingspages/SettingsPage.hpp"
@@ -27,7 +31,8 @@ SettingsDialogTab::SettingsDialogTab(SettingsDialog *_dialog,
 
     this->setCursor(QCursor(Qt::PointingHandCursor));
 
-    this->setStyleSheet("color: #FFF");
+    if (!getApp()->getArgs().embeddedInHost) this->setStyleSheet("color: #FFF");
+    this->setToolTip(name);
 }
 
 void SettingsDialogTab::setSelected(bool _selected)
@@ -40,6 +45,7 @@ void SettingsDialogTab::setSelected(bool _selected)
     //    height: <checkbox-size>px;
 
     this->selected_ = _selected;
+    this->update();
     this->selectedChanged(this->selected_);
 }
 
@@ -59,6 +65,34 @@ void SettingsDialogTab::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
 
+    if (getApp()->getArgs().embeddedInHost)
+    {
+        const QHash<QString, QString> icons{
+            {"OBS integration","wifi"},{"General","settings-3"},{"Accounts","group"},{"Nicknames","text"},
+            {"Commands","dashboard"},{"Highlights","warning"},{"Ignores","eye-close"},
+            {"Filters","filter"},{"Hotkeys","layout-2"},{"Moderation","lock"},
+            {"Live Notifications","wifi"},{"External tools","external-link"},
+            {"Plugins","add"},{"About","globe"}};
+        QColor ink = this->selected_ ? this->theme->accent : this->theme->window.text;
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (this->selected_ || underMouse())
+        {
+            QColor face = ink; face.setAlpha(this->selected_ ? 35 : 15);
+            painter.setPen(Qt::NoPen); painter.setBrush(face);
+            painter.drawRoundedRect(rect().adjusted(1,1,-1,-1), 5, 5);
+        }
+        QSvgRenderer svg(QString(":/chatterino7/mingcute/%1.svg").arg(icons.value(this->name_,"settings-3")));
+        QImage icon(14,14,QImage::Format_ARGB32_Premultiplied);
+        icon.fill(Qt::transparent);
+        QPainter ip(&icon); svg.render(&ip); ip.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        ip.fillRect(icon.rect(), ink); ip.end();
+        painter.drawImage(5,(height()-14)/2,icon);
+        painter.setPen(ink);
+        QRect label(25,0,std::max(0,width()-29),height());
+        painter.drawText(label, Qt::AlignLeft|Qt::AlignVCenter,
+                         fontMetrics().elidedText(this->ui_.labelText,Qt::ElideRight,label.width()));
+        return;
+    }
     QStyleOption opt;
     opt.initFrom(this);
 

@@ -41,7 +41,7 @@ FontSettingWidget::FontSettingWidget(QStringSetting &family, IntSetting &size,
     layout->addWidget(button);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    button->setIcon(QIcon(":/buttons/edit.svg"));
+    button->setIcon(QIcon(":/chatterino7/buttons/edit.svg"));
 
     QObject::connect(button, &QToolButton::clicked, this,
                      &FontSettingWidget::showDialog);

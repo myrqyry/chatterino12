@@ -9,13 +9,13 @@ body:
       label: Checklist
       description:
       options:
-        - label: I'm reporting a problem with Chatterino
+        - label: I'm reporting a problem with Chatterino12 in OBS
           required: true
-        - label: I've verified that I'm running **the most** recent nightly build or stable release
+        - label: I've included the Chatterino12 source revision and OBS version
           required: true
         - label: I've looked for my problem on the [wiki](https://wiki.chatterino.com/Help/)
           required: true
-        - label: I've searched the [issues and pull requests](https://github.com/Chatterino/chatterino2/issues?q=) for similar looking reports
+        - label: I've searched the [issues and pull requests](https://github.com/myrqyry/chatterino12/issues?q=) for similar looking reports
           required: true
 
   - type: textarea

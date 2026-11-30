@@ -13,6 +13,15 @@ namespace chatterino {
 
 Modes::Modes(const Args &args)
 {
+    if (args.embeddedInHost)
+    {
+        // The host executable's adjacent "modes" file is not ours.
+        this->embeddedInHost = true;
+        this->isPortable = true;
+        this->isExternallyPackaged = true;
+        return;
+    }
+
     if (args.portableEnable)
     {
         this->isPortable = true;

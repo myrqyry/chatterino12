@@ -33,6 +33,10 @@ struct Emote {
      */
     std::optional<EmoteName> baseName;
     QStringList tags;
+    // FFZ modifiers are resolved provider metadata, not ordinary artwork.
+    // Optional distinguishes a zero-flag overlay from a non-modifier emote.
+    std::optional<uint32_t> modifierFlags;
+    bool hiddenModifier() const { return modifierFlags && (*modifierFlags & 1u); }
 
     // FOURTF: no solution yet, to be refactored later
     const QString &getCopyString() const

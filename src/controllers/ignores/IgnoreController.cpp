@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/ignores/IgnoreController.hpp"
+#include "util/RegexView.hpp"
 
 #include "Application.hpp"
 #include "common/Literals.hpp"
@@ -317,7 +318,7 @@ void processIgnorePhrases(const std::vector<IgnorePhrase> &phrases,
             QRegularExpression emoteregex(
                 "\\b" + data->name.string + "\\b",
                 QRegularExpression::UseUnicodePropertiesOption);
-            auto match = emoteregex.matchView(midExtendedRef);
+            auto match = matchRegexView(emoteregex, midExtendedRef);
             if (match.hasMatch())
             {
                 emote.start =

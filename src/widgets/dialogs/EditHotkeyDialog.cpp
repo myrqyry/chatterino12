@@ -5,6 +5,7 @@
 #include "widgets/dialogs/EditHotkeyDialog.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/ActionNames.hpp"
 #include "controllers/hotkeys/Hotkey.hpp"
@@ -309,6 +310,8 @@ void EditHotkeyDialog::updatePossibleActions()
         int indexToSet = -1;
         for (const auto &action : actions->second)
         {
+            if (getApp()->getArgs().embeddedInHost && action.first == "quit")
+                continue;
             this->ui_->actionPicker->addItem(action.second.displayName,
                                              action.first);
             if (action.first == currentText)

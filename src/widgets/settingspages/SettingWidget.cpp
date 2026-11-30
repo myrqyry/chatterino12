@@ -561,7 +561,7 @@ SettingWidget *SettingWidget::setTooltip(QString tooltip)
     }
 
     this->tooltipIcon->setVisible(true);
-    this->tooltipIcon->load(u":/settings/hint.svg"_qs);
+    this->tooltipIcon->load(u":/chatterino7/settings/hint.svg"_qs);
     this->tooltipIcon->setToolTip(tooltip);
     auto *r = this->tooltipIcon->renderer();
     auto vb = r->viewBox();

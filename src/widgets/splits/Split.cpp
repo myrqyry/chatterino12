@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/splits/Split.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/Common.hpp"
@@ -1188,13 +1189,13 @@ void Split::changeChannel()
 
 void Split::explainMoving()
 {
-    showTutorialVideo(this, ":/examples/moving.gif", "Moving",
+    showTutorialVideo(this, ":/chatterino7/examples/moving.gif", "Moving",
                       "Hold <Ctrl+Alt> to move splits.\n\nExample:");
 }
 
 void Split::explainSplitting()
 {
-    showTutorialVideo(this, ":/examples/splitting.gif", "Splitting",
+    showTutorialVideo(this, ":/chatterino7/examples/splitting.gif", "Splitting",
                       "Hold <Ctrl+Alt> to add new splits.\n\nExample:");
 }
 

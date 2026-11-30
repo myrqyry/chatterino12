@@ -445,7 +445,7 @@ TEST_F(HighlightControllerTest, LoggedInAndConfigured)
                     .result =
                         {
                             .alert = true,
-                            .sound = QUrl{"qrc:/sounds/ping2.wav"},
+                            .sound = QUrl{"qrc:/chatterino7/sounds/ping2.wav"},
                             // !testmanxd message highlight color
                             .color = std::make_shared<QColor>("#10000001"),
                             .showInMentions = true,
@@ -521,7 +521,7 @@ TEST_F(HighlightControllerTest, LoggedInAndConfigured)
                     .result =
                         {
                             .alert = true,
-                            .sound = QUrl{"qrc:/sounds/ping2.wav"},
+                            .sound = QUrl{"qrc:/chatterino7/sounds/ping2.wav"},
                             .color = std::make_shared<QColor>(
                                 highlights::WhispersHighlight::
                                     BACKGROUND_COLOR_DEFAULT),

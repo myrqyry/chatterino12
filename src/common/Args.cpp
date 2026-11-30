@@ -318,11 +318,6 @@ Args::Args(const QApplication &app)
                                                          });
 }
 
-QStringList Args::currentArguments() const
-{
-    return this->currentArguments_;
-}
-
 std::optional<WindowLayout> Args::makeCustomChannelLayout(
     const QString &windowLayoutFile) const
 {

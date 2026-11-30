@@ -425,7 +425,7 @@ EmotePopup::EmotePopup(QWidget *parent)
     this->search_->setValidator(new QRegularExpressionValidator(searchRegex));
     this->search_->setClearButtonEnabled(true);
     this->search_->findChild<QAbstractButton *>()->setIcon(
-        QPixmap(":/buttons/clearSearch.png"));
+        QPixmap(":/chatterino7/buttons/clearSearch.png"));
     this->search_->installEventFilter(this);
     layout2->addWidget(this->search_);
 

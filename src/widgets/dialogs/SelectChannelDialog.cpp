@@ -5,6 +5,7 @@
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
@@ -252,7 +253,14 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                          ui.watchingLabel->setVisible(enabled);
                      });
 
-    ui.watching->installEventFilter(&this->tabFilter_);
+    if (getApp()->getArgs().embeddedInHost)
+    {
+        ui.watching->hide();
+        ui.watching->setEnabled(false);
+        ui.watchingLabel->hide();
+    }
+    else
+        ui.watching->installEventFilter(&this->tabFilter_);
 
     // Live
     ui.live = new AutoCheckedRadioButton("Live");
@@ -432,7 +440,14 @@ void SelectChannelDialog::setSelectedChannel(
         }
         break;
         case Channel::Type::TwitchWatching: {
-            this->ui_.watching->setFocus();
+            if (getApp()->getArgs().embeddedInHost)
+            {
+                this->ui_.channelName->setText(channel->getName());
+                this->ui_.channel->setChecked(true);
+                this->ui_.channelName->setFocus();
+            }
+            else
+                this->ui_.watching->setFocus();
         }
         break;
         case Channel::Type::TwitchMentions: {
@@ -508,10 +523,9 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
                 continue;
             }
             QVariant data = item->data(Qt::UserRole);
-            auto *spec = get_if<MultiChannel::Spec>(&data);
-            if (spec)
+            if (data.metaType() == QMetaType::fromType<MultiChannel::Spec>())
             {
-                specs.emplace_back(std::move(*spec));
+                specs.emplace_back(data.value<MultiChannel::Spec>());
             }
         }
         auto ptr = std::make_shared<MultiChannel>(
@@ -527,7 +541,7 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
             this->ui_.channelName->text().trimmed());
     }
 
-    if (this->ui_.watching->isChecked())
+    if (!getApp()->getArgs().embeddedInHost && this->ui_.watching->isChecked())
     {
         return getApp()->getTwitch()->getWatchingChannel();
     }

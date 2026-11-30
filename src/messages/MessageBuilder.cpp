@@ -507,6 +507,7 @@ struct TokenizedText {
 };
 struct TokenizedEmote {
     EmotePtr emote;
+    QStringView originalText;
     bool trailingSpace = true;
 };
 struct TokenizedGif {
@@ -532,6 +533,12 @@ void tokenizeWords(QStringView text,
     const char16_t *wordBegin = nullptr;
     while (current != end)
     {
+        // Overlapping/invalid provider ranges must not block subsequent
+        // valid occurrences or advance the pointer outside the message.
+        while(!specials.empty() &&
+              (specials[0].start<current-start || specials[0].length<=0 ||
+               specials[0].start>text.size() || specials[0].length>text.size()-specials[0].start))
+            specials=specials.subspan(1);
         bool isSpecial =
             !specials.empty() && (current - start) == specials[0].start;
         bool isSpace = *current == u' ';
@@ -564,6 +571,7 @@ void tokenizeWords(QStringView text,
                 variant::Overloaded{[&](const TwitchEmoteOccurrence &emote) {
                                         visitor(TokenizedEmote{
                                             .emote = emote.ptr,
+                                            .originalText = originalText,
                                             .trailingSpace = trailingSpace,
                                         });
                                     },
@@ -2814,7 +2822,7 @@ void MessageBuilder::appendEmote(const EmotePtr &emote)
     {
         // Attempt to merge current zero-width emote into any previous emotes
         auto *asEmote = dynamic_cast<EmoteElement *>(&this->back());
-        if (asEmote)
+        if (asEmote && !asEmote->getEmote()->hiddenModifier())
         {
             // Make sure to access asEmote before taking ownership when releasing
             auto baseEmote = asEmote->getEmote();
@@ -2828,7 +2836,7 @@ void MessageBuilder::appendEmote(const EmotePtr &emote)
             this->emplace<LayeredEmoteElement>(
                 std::move(layers),
                 baseEmoteElement->getFlags() | MessageElementFlag::Emote,
-                this->textColor_);
+                this->textColor_)->setTrailingSpace(baseEmoteElement->hasTrailingSpace());
             return;
         }
 
@@ -2847,16 +2855,42 @@ void MessageBuilder::appendEmote(const EmotePtr &emote)
                                 this->textColor_);
 }
 
+void MessageBuilder::recordEmoteSpan(qsizetype start,qsizetype length)
+{
+    if(!this->message_->emoteSpans||this->isEmpty()||start<0||length<=0)return;
+    const auto &last=this->back();
+    if(!dynamic_cast<const TwitchGifElement *>(&last) &&
+       (!last.getFlags().hasAny(MessageElementFlag::Emote) ||
+       (!dynamic_cast<const EmoteElement *>(&last)&&!dynamic_cast<const LayeredEmoteElement *>(&last))))return;
+    auto &spans=*this->message_->emoteSpans;
+    const auto index=this->message_->elements.size()-1;
+    if(!spans.empty()&&spans.back().elementIndex==index)
+    {
+        if(start>=spans.back().end)spans.back().end=start+length;
+        return;
+    }
+    if(spans.empty()||start>=spans.back().end)
+        spans.push_back({index,start,start+length});
+}
+
 void MessageBuilder::addWords(
     QStringView text,
     const std::vector<TwitchSpecialOccurrence> &twitchSpecials,
     TextState &state)
 {
+    this->message_->emoteSpans.emplace();
     tokenizeWordsWithEmoji(
         text, twitchSpecials,
         variant::Overloaded{
             [&](TokenizedText tok) {
+                state.cheerArtwork.reset();state.cheerBits=0;
                 this->addTextOrEmote(state, tok.text.toString());
+                auto start=tok.text.data()-text.data();
+                if(state.cheerBits>0)
+                    this->message_->emoteSpans->push_back({0,start,start+tok.text.size(),state.cheerArtwork,state.cheerBits,tok.text.toString()});
+                else this->recordEmoteSpan(start,tok.text.size());
+                auto end=start+tok.text.size();
+                if(!this->isEmpty())this->back().setTrailingSpace(end==text.size()||text[end].isSpace());
             },
             [&](const TokenizedEmoji &tok) {
                 this->addEmoji(tok.emote);
@@ -2865,9 +2899,11 @@ void MessageBuilder::addWords(
                 this->emplace<EmoteElement>(
                         tok.emote, MessageElementFlag::Emote, this->textColor_)
                     ->setTrailingSpace(tok.trailingSpace);
+                this->recordEmoteSpan(tok.originalText.data()-text.data(),tok.originalText.size());
             },
             [&](const TokenizedGif &gif) {
                 this->addTwitchGif(gif.id, gif.originalText);
+                this->recordEmoteSpan(gif.originalText.data()-text.data(),gif.originalText.size());
             },
         });
 }
@@ -3000,7 +3036,7 @@ void MessageBuilder::appendSeventvBadges(const QString &userID)
 Outcome MessageBuilder::tryAppendCheermote(TextState &state,
                                            const QString &string)
 {
-    if (state.bitsLeft == 0)
+    if (state.bitsLeft <= 0 || !state.twitchChannel)
     {
         return Failure;
     }
@@ -3020,7 +3056,13 @@ Outcome MessageBuilder::tryAppendCheermote(TextState &state,
         return Failure;
     }
 
-    int cheerValue = match.captured(1).toInt();
+    bool ok=false;
+    int cheerValue = match.captured(1).toInt(&ok);
+    if(!ok || cheerValue<=0 || cheerValue>state.bitsLeft)return Failure;
+    state.cheerArtwork=cheerEmote.animatedEmote?cheerEmote.animatedEmote:cheerEmote.staticEmote;
+    state.cheerBits=cheerValue;
+    const auto before=state.bitsLeft;
+    state.bitsLeft-=cheerValue;
 
     if (getSettings()->stackBits)
     {
@@ -3042,25 +3084,12 @@ Outcome MessageBuilder::tryAppendCheermote(TextState &state,
         }
         if (cheerEmote.color != QColor())
         {
-            this->emplace<TextElement>(QString::number(state.bitsLeft),
+            this->emplace<TextElement>(QString::number(before),
                                        MessageElementFlag::BitsAmount,
                                        cheerEmote.color);
         }
         state.bitsStacked = true;
         return Success;
-    }
-
-    if (state.bitsLeft >= cheerValue)
-    {
-        state.bitsLeft -= cheerValue;
-    }
-    else
-    {
-        QString newString = string;
-        newString.chop(QString::number(cheerValue).length());
-        newString += QString::number(cheerValue - state.bitsLeft);
-
-        return this->tryAppendCheermote(state, newString);
     }
 
     if (cheerEmote.staticEmote)

@@ -51,10 +51,10 @@ void initUpdateButton(SvgButton &button, const std::function<void()> &relayout,
 
         const bool isError = getApp()->getUpdates().isError();
         button.setSource({
-            .dark = isError ? ":/buttons/updateError-darkMode.svg"
-                            : ":/buttons/update-darkMode.svg",
-            .light = isError ? ":/buttons/updateError-darkMode.svg"
-                             : ":/buttons/update-lightMode.svg",
+            .dark = isError ? ":/chatterino7/buttons/updateError-darkMode.svg"
+                            : ":/chatterino7/buttons/update-darkMode.svg",
+            .light = isError ? ":/chatterino7/buttons/updateError-darkMode.svg"
+                             : ":/chatterino7/buttons/update-lightMode.svg",
         });
 
         relayout();

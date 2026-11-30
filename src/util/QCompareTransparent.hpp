@@ -111,53 +111,73 @@ inline bool QCompareTransparentBase<CS>::operator()(
     return a.compare(b, CS) < 0;
 }
 
+namespace detail {
+
+// Older Qt releases expose these mixed UTF-8 comparisons through the
+// exported string algorithms rather than the public view member functions.
+// Preserve the original allocation-free comparison and case sensitivity.
+template <Qt::CaseSensitivity CS, typename A, typename B>
+inline bool compareUtf8Views(A a, B b) noexcept
+{
+    if constexpr (requires { a.compare(b, CS); })
+    {
+        return a.compare(b, CS) < 0;
+    }
+    else
+    {
+        return QtPrivate::compareStrings(a, b, CS) < 0;
+    }
+}
+
+}  // namespace detail
+
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     QUtf8StringView a, QUtf8StringView b) const noexcept
 {
-    return a.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(a, b);
 }
 
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     const QString &a, QUtf8StringView b) const noexcept
 {
-    return QStringView{a}.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(QStringView{a}, b);
 }
 
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     QStringView a, QUtf8StringView b) const noexcept
 {
-    return a.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(a, b);
 }
 
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     QLatin1String a, QUtf8StringView b) const noexcept
 {
-    return a.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(a, b);
 }
 
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     QUtf8StringView a, const QString &b) const noexcept
 {
-    return a.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(a, QStringView{b});
 }
 
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     QUtf8StringView a, QStringView b) const noexcept
 {
-    return a.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(a, b);
 }
 
 template <Qt::CaseSensitivity CS>
 inline bool QCompareTransparentBase<CS>::operator()(
     QUtf8StringView a, QLatin1String b) const noexcept
 {
-    return a.compare(b, CS) < 0;
+    return detail::compareUtf8Views<CS>(a, b);
 }
 
 }  // namespace chatterino

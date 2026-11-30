@@ -1,6 +1,7 @@
 #include "providers/kick/KickMessageBuilder.hpp"
 
 #include "Application.hpp"
+#include <QStringBuilder>
 #include "common/Channel.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/emotes/EmoteController.hpp"
@@ -102,8 +103,9 @@ bool isEmoteID(QStringView v)
     return !v.empty();
 }
 
-void appendNonKickEmoteText(KickMessageBuilder &builder, QStringView text)
+void appendNonKickEmoteText(KickMessageBuilder &builder, QStringView text, qsizetype offset)
 {
+    const auto source=text;
     for (const auto &variant : getApp()->getEmotes()->getEmojis()->parse(text))
     {
         std::visit(variant::Overloaded{
@@ -113,6 +115,7 @@ void appendNonKickEmoteText(KickMessageBuilder &builder, QStringView text)
                        },
                        [&](QStringView text) {
                            appendWord(builder, text);
+                           builder.recordEmoteSpan(offset+(text.data()-source.data()),text.size());
                        },
                    },
                    variant);
@@ -129,48 +132,39 @@ bool tryAppendKickEmoteText(KickMessageBuilder &builder, QString &messageText,
 {
     static constexpr QStringView emotePrefix = u"[emote:";
 
-    auto nextEmote = text.indexOf(emotePrefix);
-    if (nextEmote < 0)
+    qsizetype nextEmote=-1,secondColon=-1,endBrace=-1;
+    QStringView emoteID;
+    while((nextEmote=text.indexOf(emotePrefix,nextEmote+1))>=0)
     {
-        return false;
+        secondColon=text.indexOf(u':',nextEmote+emotePrefix.size());
+        if(secondColon<0)return false;
+        endBrace=text.indexOf(u']',secondColon+1);
+        if(endBrace<0)return false;
+        emoteID=text.sliced(nextEmote+emotePrefix.size(),secondColon-nextEmote-emotePrefix.size());
+        auto name=text.sliced(secondColon+1,endBrace-secondColon-1);
+        if(isEmoteID(emoteID)&&emoteID.size()<=20&&!name.isEmpty()&&name.size()<=256&&
+           !name.contains(u'['))break;
     }
-    auto secondColon = text.indexOf(u':', nextEmote + emotePrefix.size());
-    if (secondColon < 0)
-    {
-        return false;
-    }
-    auto endBrace = text.indexOf(u']', secondColon + 1);
-    if (endBrace < 0)
-    {
-        return false;
-    }
-
-    auto emoteID = text.sliced(nextEmote + emotePrefix.size(),
-                               secondColon - nextEmote - emotePrefix.size());
-    if (!isEmoteID(emoteID))
-    {
-        return false;
-    }
+    if(nextEmote<0||secondColon<0||endBrace<0||!isEmoteID(emoteID)||emoteID.size()>20)return false;
 
     if (nextEmote > 0)
     {
         auto prefix = text.sliced(0, nextEmote);
+        auto offset=messageText.size();
         messageText.append(prefix);
-        messageText.append(' ');
-        appendNonKickEmoteText(builder, prefix);
+        appendNonKickEmoteText(builder, prefix,offset);
+        if(!builder.message().elements.empty())builder.message().elements.back()->setTrailingSpace(false);
     }
 
     auto emoteName = text.sliced(secondColon + 1, endBrace - secondColon - 1);
     builder.emplace<EmoteElement>(KickEmotes::emoteForID(emoteID, emoteName),
                                   MessageElementFlag::Emote,
                                   builder.textColor());
+    builder.recordEmoteSpan(messageText.size(),emoteName.size());
     messageText.append(emoteName);
 
     text = text.sliced(endBrace + 1);
-    if (!text.empty())
-    {
-        messageText.append(' ');
-    }
+    builder.message().elements.back()->setTrailingSpace(text.empty());
 
     return true;
 }
@@ -178,6 +172,7 @@ bool tryAppendKickEmoteText(KickMessageBuilder &builder, QString &messageText,
 void parseContent(KickMessageBuilder &builder, QString &messageText,
                   QStringView content)
 {
+    builder.message().emoteSpans.emplace();
     for (auto word : content.tokenize(u' ', Qt::SkipEmptyParts))
     {
         if (!messageText.isEmpty())
@@ -189,8 +184,9 @@ void parseContent(KickMessageBuilder &builder, QString &messageText,
         {
             if (!tryAppendKickEmoteText(builder, messageText, word))
             {
+                auto offset=messageText.size();
                 messageText.append(word);
-                appendNonKickEmoteText(builder, word);
+                appendNonKickEmoteText(builder, word,offset);
                 break;
             }
         }
@@ -662,7 +658,7 @@ MessagePtrMut KickMessageBuilder::makeTimeoutMessage(KickChannel *channel,
     }
 
     builder->elements.back()->setTrailingSpace(false);
-    text.removeLast();  // trailing space
+    removeLastQS(text);  // trailing space
 
     builder.emplaceSystemTextAndUpdate(".", text);
     builder->messageText = text;
@@ -717,7 +713,7 @@ MessagePtrMut KickMessageBuilder::makeUntimeoutMessage(KickChannel *channel,
     }
 
     builder->elements.back()->setTrailingSpace(false);
-    text.removeLast();  // trailing space
+    removeLastQS(text);  // trailing space
 
     builder.emplaceSystemTextAndUpdate(".", text);
     builder->messageText = text;
@@ -1007,7 +1003,7 @@ MessagePtrMut KickMessageBuilder::makeRoomModeMessage(
     builder.emplaceSystemTextAndUpdate(u"has been"_s, text);
     builder.emplaceSystemTextAndUpdate(enabledText, text);
 
-    text.removeLast();
+    removeLastQS(text);
     builder->elements.back()->setTrailingSpace(false);
     builder.emplaceSystemTextAndUpdate(u"."_s, text);
 

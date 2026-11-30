@@ -4,6 +4,8 @@
 
 #include "controllers/hotkeys/HotkeyModel.hpp"
 
+#include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/Hotkey.hpp"
 #include "util/StandardItemHelper.hpp"
@@ -29,7 +31,9 @@ void HotkeyModel::getRowFromItem(const std::shared_ptr<Hotkey> &item,
 {
     QFont font("Segoe UI", 10);
 
-    if (!item->validAction())
+    const bool hostQuit = tryGetApp() && getApp()->getArgs().embeddedInHost &&
+                          item->action() == "quit";
+    if (!item->validAction() || hostQuit)
     {
         font.setStrikeOut(true);
     }
@@ -37,7 +41,10 @@ void HotkeyModel::getRowFromItem(const std::shared_ptr<Hotkey> &item,
     setStringItem(row[0], item->name(), false);
     row[0]->setData(font, Qt::FontRole);
 
-    setStringItem(row[1], item->toString(), false);
+    setStringItem(row[1],
+                  hostQuit ? QString("Unavailable in OBS (host owns quit)")
+                           : item->toString(),
+                  false);
     row[1]->setData(font, Qt::FontRole);
 }
 

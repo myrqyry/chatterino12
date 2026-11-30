@@ -1,19 +1,24 @@
 version: 2
 updates:
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "daily"
-    labels:
-      - "ci"
-    cooldown:
-      default-days: 7
+  # Maintain the dependencies used by the current Linux OBS module. Disabled
+  # feature/platform dependencies stay pinned until their builds are qualified.
   - package-ecosystem: "gitsubmodule"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
     labels:
       - "ci"
       - "submodules"
-    cooldown:
-      default-days: 7
+    open-pull-requests-limit: 3
+    allow:
+      - dependency-name: "lib/libcommuni"
+      - dependency-name: "lib/settings"
+      - dependency-name: "lib/signals"
+      - dependency-name: "lib/serialize"
+      - dependency-name: "lib/rapidjson"
+      - dependency-name: "lib/magic_enum"
+      - dependency-name: "lib/miniaudio"
+      - dependency-name: "lib/expected-lite"
+      - dependency-name: "lib/certify"
+      - dependency-name: "lib/twitch-eventsub-ws/lib/date"
+      - dependency-name: "lib/twitch-eventsub-ws/lib/fmt"

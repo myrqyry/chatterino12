@@ -1,6 +1,7 @@
 #include "common/network/RetryingGet.hpp"
 
 #include "Application.hpp"
+#include "util/AsyncRuntime.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 
@@ -32,7 +33,7 @@ void tryRequest(const QUrl &url, std::function<void(NetworkResult)> onSuccess,
                 (1 << (nextTry + 2)) *
                 (1000 + QRandomGenerator::global()->bounded(1000))};
 
-            QTimer::singleShot(
+            AsyncRuntime::schedule(
                 delay, [url, timeout, onSuccess = std::move(onSuccess),
                         onError = std::move(onError), nextTry] mutable {
                     if (!tryGetApp() || isAppAboutToQuit())

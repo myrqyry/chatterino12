@@ -11,6 +11,7 @@
 #include "common/QLogging.hpp"
 #include "singletons/Paths.hpp"
 #include "util/AbandonObject.hpp"
+#include "util/AsyncRuntime.hpp"
 #include "util/DebugCount.hpp"
 
 #include <QFile>
@@ -204,7 +205,7 @@ void NetworkTask::logReply()
 
 void NetworkTask::writeToCache(const QByteArray &bytes) const
 {
-    std::ignore = QtConcurrent::run([data = this->data_, bytes] {
+    AsyncRuntime::background([data = this->data_, bytes] {
         if (isAppAboutToQuit())
         {
             qCDebug(chatterinoHTTP)

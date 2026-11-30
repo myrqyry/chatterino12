@@ -309,7 +309,12 @@ void MiniaudioBackend::play(const QUrl &sound)
         }
         else
         {
-            const auto defaultSoundIt = this->defaultPingSounds.find(sound);
+            auto resourceSound = sound;
+            if (resourceSound.scheme() == "qrc" && resourceSound.path().startsWith(u"/sounds/"))
+            {
+                resourceSound.setPath("/chatterino7" + resourceSound.path());
+            }
+            const auto defaultSoundIt = this->defaultPingSounds.find(resourceSound);
             if (defaultSoundIt != this->defaultPingSounds.end())
             {
                 // Play default sound, loaded from our resources in the constructor

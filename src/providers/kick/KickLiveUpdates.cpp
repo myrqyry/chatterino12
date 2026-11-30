@@ -1,6 +1,7 @@
 #include "providers/kick/KickLiveUpdates.hpp"
 
 #include "common/FlagsEnum.hpp"
+#include <QStringBuilder>
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"

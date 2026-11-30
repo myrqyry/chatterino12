@@ -127,7 +127,8 @@ void WebSocketConnectionHelper<Derived, Inner>::tryConnect(
     auto endpoint = entry->endpoint();
 
     qCDebug(chatterinoWebsocket)
-        << *this << "connect to" << endpoint.address().to_string();
+        << *this << "connect to"
+        << QString::fromStdString(endpoint.address().to_string());
 
     beast::get_lowest_layer(this->stream)
         .expires_after(std::chrono::seconds{30});
@@ -148,14 +149,14 @@ void WebSocketConnectionHelper<Derived, Inner>::onTcpHandshake(
     if (ec)
     {
         qCDebug(chatterinoWebsocket)
-            << *this << "error in tcp handshake" << ep.address().to_string()
-            << ec.message();
+            << *this << "error in tcp handshake" << QString::fromStdString(ep.address().to_string())
+            << QString::fromStdString(ec.message());
 
         beast::get_lowest_layer(this->stream).socket().close(ec);
         if (ec)
         {
             qCDebug(chatterinoWebsocket)
-                << *this << "closing websocket after error" << ec.message();
+                << *this << "closing websocket after error" << QString::fromStdString(ec.message());
         }
 
         this->tryConnect(this->resolvedEndpoints.advanceEntry());
@@ -163,7 +164,7 @@ void WebSocketConnectionHelper<Derived, Inner>::onTcpHandshake(
     }
 
     qCDebug(chatterinoWebsocket)
-        << *this << "TCP handshake done" << ep.address().to_string();
+        << *this << "TCP handshake done" << QString::fromStdString(ep.address().to_string());
     this->options.url.setPort(ep.port());
 
     // We are done with the endpoints, we can clear the range.

@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/twitch/eventsub/Connection.hpp"
+#include "obs/TwitchRewards.hpp"
+#include "util/ChatEventObserver.hpp"
+#include <QJsonDocument>
 
 #include "Application.hpp"
 #include "common/QLogging.hpp"
@@ -74,7 +77,31 @@ void Connection::onSessionWelcome(
 void Connection::onNotification(const lib::messages::Metadata &metadata,
                                 const boost::json::value &jv)
 {
-    (void)metadata;
+    if(metadata.subscriptionType=="channel.channel_points_custom_reward_redemption.add" &&
+       metadata.subscriptionVersion=="1")
+    {
+        // Never log redemption input. The raw callback precedes typed dispatch.
+        const auto *payload=jv.if_object();
+        const auto *value=payload?payload->if_contains("event"):nullptr;
+        if(!value||!value->is_object())return;
+        const auto bytes=boost::json::serialize(*value);
+        if(bytes.size()>65536)return;
+        auto event=obschat::twitchEventSubRewardEvent(
+            QJsonDocument::fromJson(QByteArray::fromStdString(bytes)).object(),
+            chronoToQDateTime(metadata.messageTimestamp).toMSecsSinceEpoch());
+        if(event.isEmpty())return;
+        runInGuiThread([event=std::move(event)]{
+            auto *app=tryGetApp();
+            if(!app||isAppAboutToQuit()||!ChatEventObserver::hasStructured())return;
+            auto account=app->getAccounts()->twitch.getCurrent();
+            if(!account||account->isAnon()||account->getUserId()!=event["channelId"].toString())return;
+            auto channel=app->getTwitch()->getChannelOrEmpty(event["channelName"].toString());
+            auto *twitch=dynamic_cast<TwitchChannel *>(channel.get());
+            if(!twitch||twitch->roomId()!=event["channelId"].toString())return;
+            ChatEventObserver::emitStructured(*twitch,event);
+        });
+        return;
+    }
     auto jsonString = boost::json::serialize(jv);
     qCDebug(LOG) << "on notification: " << jsonString.c_str();
 }

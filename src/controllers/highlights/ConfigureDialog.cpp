@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/ConfigureDialog.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "controllers/highlights/Sounds.hpp"
@@ -117,7 +118,7 @@ ConfigureDialog::ConfigureDialog(AnyHighlight _data, QWidget *parent)
                        auto *w = new QCheckBox;
                        w->setChecked(highlights::isEnabled(this->data));
 
-                       QObject::connect(w, &QCheckBox::checkStateChanged,
+                       QObject::connect(w, &QCheckBox::toggled,
                                         [&](auto checkstate) {
                                             h.enabled = checkstate;
                                         });
@@ -245,7 +246,7 @@ ConfigureDialog::ConfigureDialog(AnyHighlight _data, QWidget *parent)
                             OVERRIDE_COLORED_ANNOUNCEMENTS_DEFAULT));
                 });
                 QObject::connect(
-                    w, &QCheckBox::checkStateChanged, [&](auto checkstate) {
+                    w, &QCheckBox::toggled, [&](auto checkstate) {
                         h.overrideColoredAnnouncements = checkstate;
                     });
                 formLayout->addRow(lbl, w);
@@ -261,7 +262,7 @@ ConfigureDialog::ConfigureDialog(AnyHighlight _data, QWidget *parent)
                        auto *lbl = new QLabel("Regex");
                        auto *w = new QCheckBox;
                        w->setChecked(h.isRegex());
-                       QObject::connect(w, &QCheckBox::checkStateChanged, this,
+                       QObject::connect(w, &QCheckBox::toggled, this,
                                         [&](auto checkstate) {
                                             h.setRegex(checkstate);
                                         });
@@ -291,7 +292,7 @@ ConfigureDialog::ConfigureDialog(AnyHighlight _data, QWidget *parent)
                        auto *lbl = new QLabel("Case sensitive");
                        auto *w = new QCheckBox;
                        w->setChecked(h.isCaseSensitive());
-                       QObject::connect(w, &QCheckBox::checkStateChanged,
+                       QObject::connect(w, &QCheckBox::toggled,
                                         [&](auto checkstate) {
                                             h.setCaseSensitive(checkstate);
                                         });
@@ -318,7 +319,7 @@ ConfigureDialog::ConfigureDialog(AnyHighlight _data, QWidget *parent)
             auto *w = new QCheckBox;
             w->setChecked(shouldShowInMentions(this->data));
 
-            QObject::connect(w, &QCheckBox::checkStateChanged,
+            QObject::connect(w, &QCheckBox::toggled,
                              [&](auto checkstate) {
                                  std::visit(
                                      [checkstate](auto &&h) {
@@ -345,7 +346,7 @@ ConfigureDialog::ConfigureDialog(AnyHighlight _data, QWidget *parent)
             auto *w = new QCheckBox;
             w->setChecked(shouldAlert(this->data));
 
-            QObject::connect(w, &QCheckBox::checkStateChanged,
+            QObject::connect(w, &QCheckBox::toggled,
                              [&](auto checkstate) {
                                  std::visit(
                                      [checkstate](auto &&h) {

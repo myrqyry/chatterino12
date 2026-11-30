@@ -27,7 +27,7 @@ struct SubscribedThreadHighlight {
     static constexpr QStringView ID = u"subscribedthread";
     static constexpr QStringView TYPE_NAME = u"Subscribed thread";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
 
     static constexpr QStringView DEFAULT_NAME = u"Subscribed Reply Threads";
 

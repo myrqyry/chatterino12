@@ -28,7 +28,7 @@ struct UncategorizedNotificationHighlight {
     static constexpr QStringView ID = u"uncategorizednotification";
     static constexpr QStringView TYPE_NAME = u"Uncategorized notification";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
     static constexpr QStringView DESCRIPTION =
         u"Any notification that isn't categorized,<br />or too rare to have "
         u"its own category.<br />Examples include subscription upgrades from "

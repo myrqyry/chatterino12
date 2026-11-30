@@ -98,29 +98,29 @@ RestoreBackupsDialog::RestoreBackupsDialog(backup::FileData fileData,
 
     QObject::connect(restoreButton, &QAbstractButton::clicked, this, [this] {
         auto selected = this->backupCombo.currentData();
-        auto *data = get_if<backup::BackupFile>(&selected);
-        if (!data)
+        if (selected.metaType() != QMetaType::fromType<backup::BackupFile>())
         {
             return;
         }
 
+        const auto data = selected.value<backup::BackupFile>();
         bool retry = true;
         while (retry)
         {
             retry = false;
             std::error_code ec;
             qCDebug(chatterinoSettings)
-                << "Copying" << stdPathToQString(data->path) << "to"
-                << stdPathToQString(data->dstPath);
+                << "Copying" << stdPathToQString(data.path) << "to"
+                << stdPathToQString(data.dstPath);
             if (!std::filesystem::copy_file(
-                    data->path, data->dstPath,
+                    data.path, data.dstPath,
                     std::filesystem::copy_options::overwrite_existing, ec))
             {
                 retry = QMessageBox::critical(
                             this, "Failed to restore file",
                             u"Failed to copy '%1' to '%2': %3"_s.arg(
-                                stdPathToQString(data->path),
-                                stdPathToQString(data->dstPath),
+                                stdPathToQString(data.path),
+                                stdPathToQString(data.dstPath),
                                 QString::fromStdString(ec.message())),
                             QMessageBox::Retry | QMessageBox::Ok) ==
                         QMessageBox::Retry;
@@ -145,12 +145,12 @@ RestoreBackupsDialog::RestoreBackupsDialog(backup::FileData fileData,
 
     QObject::connect(&this->showButton, &QPushButton::clicked, this, [this] {
         auto selected = this->backupCombo.currentData();
-        auto *data = get_if<backup::BackupFile>(&selected);
-        if (!data)
+        if (selected.metaType() != QMetaType::fromType<backup::BackupFile>())
         {
             return;
         }
-        auto url = QUrl::fromLocalFile(stdPathToQString(data->path));
+        const auto data = selected.value<backup::BackupFile>();
+        auto url = QUrl::fromLocalFile(stdPathToQString(data.path));
         QDesktopServices::openUrl(url);
     });
 

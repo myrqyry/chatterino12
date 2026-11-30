@@ -5,6 +5,7 @@
 #include "singletons/Toasts.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Common.hpp"
 #include "common/Literals.hpp"
 #include "common/QLogging.hpp"
@@ -163,6 +164,8 @@ Toasts::~Toasts()
 
 bool Toasts::isEnabled()
 {
+    if (getApp()->getArgs().embeddedInHost)
+        return false;
     auto enabled = getSettings()->notificationToast &&
                    !(getApp()->getStreamerMode()->isEnabled() &&
                      getSettings()->streamerModeSuppressLiveNotifications);
@@ -205,6 +208,9 @@ QString Toasts::findStringFromReaction(
 void Toasts::sendChannelNotification(const QString &channelName,
                                      const QString &channelTitle)
 {
+    // Standalone desktop notification services own process-global state.
+    if (getApp()->getArgs().embeddedInHost)
+        return;
 #ifdef Q_OS_WIN
     auto sendChannelNotification = [this, channelName, channelTitle] {
         this->sendWindowsNotification(channelName, channelTitle);

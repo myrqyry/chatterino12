@@ -1,0 +1,25 @@
+name: Native OBS verification
+
+# Initial qualification is explicitly dispatched; enable automatic PR checks
+# after the hosted Linux driver has completed successfully.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@539b81440958e2034feb9c3d9ef01d731b0ca0e2
+    with:
+      module: chatterino7-obs
+      profile: linux-obs32
+      driver: caller
+      minimum-tests: 8
+      # Qualify build/package locally on the runner; do not distribute
+      # binaries until the dependency notices and license review are complete.
+      upload-artifacts: false

@@ -5,6 +5,7 @@
 #include "widgets/settingspages/GeneralPage.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "common/Literals.hpp"  // IWYU pragma: keep
 #include "common/Modes.hpp"
 #include "common/Version.hpp"
@@ -30,11 +31,14 @@
 #include <QCompleter>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFontDialog>
 #include <QFormLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPalette>
+#include <QPointer>
 #include <QSignalBlocker>
 
 namespace {
@@ -131,6 +135,7 @@ bool GeneralPage::filterElements(const QString &query)
 void GeneralPage::initLayout(GeneralPageView &layout)
 {
     auto &s = *getSettings();
+    const bool hosted = getApp()->getArgs().embeddedInHost;
 
     layout.addTitle("Interface");
 
@@ -138,6 +143,8 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         auto *themes = getApp()->getThemes();
         auto available = themes->availableThemes();
         available.emplace_back("System", "System");
+        if (getApp()->getArgs().embeddedInHost)
+            available.emplace_back("Follow OBS theme", "Host");
 
         SettingWidget::dropdown("Theme", themes->themeName, available)
             ->addTo(layout);
@@ -276,14 +283,19 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             removeTabShortcut + ".")
         ->addTo(layout);
 
-    SettingWidget::checkbox("Always on top", s.windowTopMost)
-        ->setTooltip("Always keep Chatterino as the top window.")
+    SettingWidget::checkbox(
+        hosted ? "Chat popup windows always on top" : "Always on top",
+        s.windowTopMost)
+        ->setTooltip(hosted ? "Applies only to separate Chatterino popup "
+                              "windows. OBS controls dock positioning."
+                            : "Always keep Chatterino as the top window.")
         ->addTo(layout);
 
 #ifdef USEWINSDK
-    SettingWidget::checkbox("Start with Windows", s.autorun)
-        ->setTooltip("Start Chatterino when your computer starts.")
-        ->addTo(layout);
+    if (!hosted)
+        SettingWidget::checkbox("Start with Windows", s.autorun)
+            ->setTooltip("Start Chatterino when your computer starts.")
+            ->addTo(layout);
 #endif
     if (!BaseWindow::supportsCustomWindowFrame())
     {
@@ -298,9 +310,10 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                                QKeySequence::SequenceFormat::NativeText));
         }
 
-        SettingWidget::inverseCheckbox("Show preferences button" + shortcut,
-                                       s.hidePreferencesButton)
-            ->addTo(layout);
+        if (!hosted)
+            SettingWidget::inverseCheckbox("Show preferences button" + shortcut,
+                                           s.hidePreferencesButton)
+                ->addTo(layout);
 
         SettingWidget::inverseCheckbox("Show user button", s.hideUserButton)
             ->addTo(layout);
@@ -640,8 +653,10 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     SettingWidget::checkbox("Animate", s.animateEmotes)->addTo(layout);
 
-    SettingWidget::checkbox("Animate only when Chatterino is focused",
-                            s.animationsWhenFocused)
+    SettingWidget::checkbox(
+        hosted ? "Animate only when OBS or a chat popup is focused"
+               : "Animate only when Chatterino is focused",
+        s.animationsWhenFocused)
         ->addTo(layout);
 
     SettingWidget::checkbox("Enable zero-width emotes", s.enableZeroWidthEmotes)
@@ -757,7 +772,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                             s.enableSevenTVChannelEmotes)
         ->addKeywords({"seventv"})
         ->addTo(layout);
-    SettingWidget::checkbox("Show 7TV channel emotes",
+    SettingWidget::checkbox("Show 7TV personal emotes",
                             s.enableSevenTVPersonalEmotes)
         ->addKeywords({"seventv"})
         ->setTooltip("This requires '7TV live updates' to work.")
@@ -779,12 +794,29 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     layout.addTitle("Streamer Mode");
     layout.addDescription(
-        "Chatterino can automatically change behavior if it detects that any "
-        "streaming software is running.\nSelect which things you want to "
-        "change while streaming");
-
-    SettingWidget::dropdown("Enable Streamer Mode", s.enableStreamerMode)
-        ->addTo(layout);
+        hosted
+            ? "Automatic Streamer Mode activates when OBS is streaming or "
+              "recording, not merely open. Choose which chat details to hide."
+            : "Chatterino can automatically change behavior if it detects that "
+              "any streaming software is running.\nSelect which things you "
+              "want to change while streaming");
+    if (hosted)
+    {
+        layout.addDropdown<std::underlying_type_t<StreamerModeSetting>>(
+            "Enable Streamer Mode",
+            {"Disabled", "Enabled", "Automatic (OBS output active)"},
+            s.enableStreamerMode,
+            [](auto value) {
+                return static_cast<int>(value);
+            },
+            [](auto args) {
+                return args.index;
+            },
+            false);
+    }
+    else
+        SettingWidget::dropdown("Enable Streamer Mode", s.enableStreamerMode)
+            ->addTo(layout);
 
     SettingWidget::checkbox("Hide usercard avatars",
                             s.streamerModeHideUsercardAvatars)
@@ -832,8 +864,10 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     SettingWidget::checkbox("Suppress Live Notifications",
                             s.streamerModeSuppressLiveNotifications)
-        ->setTooltip(
-            "Hide Live notification popups from appearing. (Windows Only)")
+        ->setTooltip(hosted ? "Suppress live-channel sounds and OBS window "
+                              "attention while Streamer Mode is active."
+                            : "Suppress live-channel notifications while "
+                              "Streamer Mode is active.")
         ->addTo(layout);
 
     SettingWidget::checkbox("Suppress Inline Whispers",
@@ -939,26 +973,32 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             return fuzzyToInt(args.value, 0);
         });
 
-    layout.addNavigationSpacing();
-    layout.addTitle("Beta");
-    if (Version::instance().isSupportedOS())
+    if (!hosted)
     {
-        layout.addDescription(
-            "You can receive updates earlier by ticking the box below. Report "
-            "issues <a href='https://chatterino.com/link/issues'>here</a>.");
+        layout.addNavigationSpacing();
+        layout.addTitle("Beta");
+        if (Version::instance().isSupportedOS())
+        {
+            layout.addDescription(
+                "You can receive updates earlier by ticking the box below. "
+                "Report "
+                "issues <a "
+                "href='https://chatterino.com/link/issues'>here</a>.");
 
-        SettingWidget::checkbox("Receive beta updates", s.betaUpdates)
-            ->addTo(layout);
-    }
-    else
-    {
-        layout.addDescription(
-            "Your operating system is not officially supplied with builds. For "
-            "updates, please rebuild Chatterino from sources. Report "
-            "issues <a href='https://chatterino.com/link/issues'>here</a>.");
-    }
+            SettingWidget::checkbox("Receive beta updates", s.betaUpdates)
+                ->addTo(layout);
+        }
+        else
+        {
+            layout.addDescription(
+                "Your operating system is not officially supplied with builds. "
+                "For "
+                "updates, please rebuild Chatterino from sources. Report "
+                "issues <a "
+                "href='https://chatterino.com/link/issues'>here</a>.");
+        }
 
-    layout.addTitle("Browser Integration");
+        layout.addTitle("Browser Integration");
 #ifdef Q_OS_WIN
     layout.addDescription(
         "The browser extension replaces the default "
@@ -1066,62 +1106,111 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             ->addTo(layout);
     }
 #endif
+    }
+    else
+    {
+        layout.addNavigationSpacing();
+        layout.addTitle("OBS integration");
+        layout.addDescription(
+            "OBS owns the dock layout, application lifecycle and updates. "
+            "Install Chatterino12 updates through its plugin package. For "
+            "live browser overlays, configure the OBS integration page in Chatterino12 Settings "
+            "and use Overlay Kit.");
+        layout.addButton("Open Overlay Kit Studio", [] {
+            QDesktopServices::openUrl(
+                QUrl("https://myrqyry.github.io/overlay-kit/"));
+        });
+    }
 
     layout.addTitle("AppData & Cache");
 
     layout.addSubtitle("Application Data");
     layout.addDescription("All local files like settings and cache files are "
                           "stored in this directory.");
-    layout.addButton("Open AppData directory", [] {
-#ifdef Q_OS_DARWIN
-        QDesktopServices::openUrl("file://" +
-                                  getApp()->getPaths().rootAppDataDirectory);
-#else
-        QDesktopServices::openUrl(getApp()->getPaths().rootAppDataDirectory);
-#endif
-    });
+    layout.addButton(
+        hosted ? "Open plugin data directory" : "Open AppData directory", [] {
+            QDesktopServices::openUrl(
+                QUrl::fromLocalFile(getApp()->getPaths().rootAppDataDirectory));
+        });
 
     layout.addSubtitle("Temporary files (Cache)");
     layout.addDescription(
         "Files that are used often (such as emotes) are saved to disk to "
         "reduce bandwidth usage and to speed up loading.");
 
-    auto *cachePathLabel = layout.addDescription("placeholder :D");
-    getSettings()->cachePath.connect([cachePathLabel](const auto &,
-                                                      auto) mutable {
-        QString newPath = getApp()->getPaths().cacheDirectory();
+    QPointer<DescriptionLabel> cachePathLabel =
+        layout.addDescription("Cache location");
+    getSettings()->cachePath.connect(
+        [cachePathLabel](const auto &, auto) mutable {
+            if (!cachePathLabel)
+                return;
+            QString newPath = getApp()->getPaths().cacheDirectory();
+            QString pathShortened =
+                "Cache saved at <a href=\"" +
+                QUrl::fromLocalFile(newPath)
+                    .toString(QUrl::FullyEncoded)
+                    .toHtmlEscaped() +
+                "\">" + shortenString(newPath, 50).toHtmlEscaped() + "</a>";
+            cachePathLabel->setText(pathShortened);
+            cachePathLabel->setToolTip(newPath);
+        });
 
-        QString pathShortened = "Cache saved at <a href=\"file:///" + newPath +
-                                R"("><span style="color: white;">)" +
-                                shortenString(newPath, 50) + "</span></a>";
-        cachePathLabel->setText(pathShortened);
-        cachePathLabel->setToolTip(newPath);
-    });
+    if (hosted)
+        layout.addDescription("Clearing is limited to the plugin’s default "
+                              "cache. A custom directory can be selected or "
+                              "reset without deleting its existing files.");
 
     // Choose and reset buttons
     {
         auto *box = new QHBoxLayout;
 
         box->addWidget(layout.makeButton("Choose cache path", [this]() {
-            getSettings()->cachePath = QFileDialog::getExistingDirectory(this);
+            const auto selected = QFileDialog::getExistingDirectory(this);
+            if (!selected.isEmpty())
+                getSettings()->cachePath = selected;
         }));
         box->addWidget(layout.makeButton("Reset", []() {
             getSettings()->cachePath = "";
         }));
-        box->addWidget(layout.makeButton("Clear Cache", [&layout]() {
-            auto reply = QMessageBox::question(
-                layout.window(), "Clear cache",
-                "Are you sure that you want to clear your cache? Emotes may "
-                "take longer to load next time Chatterino is started.",
-                QMessageBox::Yes | QMessageBox::No);
+        box->addWidget(layout.makeButton(
+            hosted ? "Clear plugin cache" : "Clear Cache", [&layout]() {
+                auto reply = QMessageBox::question(
+                    layout.window(), "Clear cache",
+                    "Are you sure that you want to clear your cache? Emotes "
+                    "may "
+                    "take longer to load next time Chatterino is started.",
+                    QMessageBox::Yes | QMessageBox::No);
 
-            if (reply == QMessageBox::Yes)
-            {
-                auto cacheDir = QDir(getApp()->getPaths().cacheDirectory());
-                cacheDir.removeRecursively();
-                cacheDir.mkdir(getApp()->getPaths().cacheDirectory());
-            }
-        }));
+                if (reply == QMessageBox::Yes)
+                {
+                    auto cacheDir = QDir(getApp()->getPaths().cacheDirectory());
+                    if (getApp()->getArgs().embeddedInHost)
+                    {
+                        const auto root =
+                            QDir(getApp()->getPaths().rootAppDataDirectory)
+                                .canonicalPath();
+                        const auto target = cacheDir.canonicalPath();
+                        if (!getSettings()->cachePath.getValue().isEmpty() ||
+                            root.isEmpty() || target.isEmpty() ||
+                            target != QDir(root).filePath("Cache") ||
+                            QFileInfo(cacheDir.absolutePath()).isSymLink())
+                        {
+                            QMessageBox::warning(
+                                layout.window(), "Cache not cleared",
+                                "Only the plugin's default cache can be "
+                                "cleared here. Reset the custom cache path "
+                                "first; existing files are retained.");
+                            return;
+                        }
+                    }
+                    if (!cacheDir.removeRecursively() ||
+                        !QDir().mkpath(cacheDir.absolutePath()))
+                        QMessageBox::warning(
+                            layout.window(), "Cache not cleared",
+                            "Some cache files could not be removed or the "
+                            "directory could not be recreated.");
+                }
+            }));
         box->addStretch(1);
 
         layout.addLayout(box);
@@ -1281,7 +1370,11 @@ void GeneralPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Animate 7TV badges", s.animateSevenTVBadges)
         ->addTo(layout);
 
-    layout.addSubtitle("Overlay");
+    layout.addSubtitle(hosted ? "Desktop chat overlay" : "Overlay");
+    if (hosted)
+        layout.addDescription("These settings affect the separate desktop chat "
+                              "overlay window, not an OBS Browser Source. Use "
+                              "Overlay Kit Studio for on-stream overlays.");
     layout.addDropdown<float>(
         "Zoom factor", ZOOM_LEVELS, s.overlayScaleFactor,
         [](auto val) {
@@ -1448,23 +1541,26 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             ->addTo(layout);
     }
 
-    SettingWidget::customCheckbox(
-        "Restart on crash (requires restart)",
-        getApp()->getCrashHandler()->shouldRecover(),
-        [](bool on) {
-            getApp()->getCrashHandler()->saveShouldRecover(on);
-        })
-        ->setTooltip("When possible, restart Chatterino if the program crashes")
-        ->addTo(layout);
+    if (!hosted)
+        SettingWidget::customCheckbox(
+            "Restart on crash (requires restart)",
+            getApp()->getCrashHandler()->shouldRecover(),
+            [](bool on) {
+                getApp()->getCrashHandler()->saveShouldRecover(on);
+            })
+            ->setTooltip(
+                "When possible, restart Chatterino if the program crashes")
+            ->addTo(layout);
 
     SettingWidget::checkbox("Show 7TV Animated Profile Picture",
                             s.displaySevenTVAnimatedProfile)
         ->addTo(layout);
-    SettingWidget::checkbox("Load AVIF images", s.allowAvifImages)
-        ->setTooltip(
-            "When enabled and an AVIF decoder is found, AVIF images will be "
-            "preferred over WEBP on 7TV. This saves bandwidth.")
-        ->addTo(layout);
+    if (!hosted || QImageReader::supportedImageFormats().contains("avif"))
+        SettingWidget::checkbox("Load AVIF images", s.allowAvifImages)
+            ->setTooltip("When enabled and an AVIF decoder is found, AVIF "
+                         "images will be "
+                         "preferred over WEBP on 7TV. This saves bandwidth.")
+            ->addTo(layout);
 
     SettingWidget::inverseCheckbox("Show moderation messages",
                                    s.hideModerationActions)

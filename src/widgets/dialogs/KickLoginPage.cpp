@@ -1,6 +1,7 @@
 #include "widgets/dialogs/KickLoginPage.hpp"
 
 #include "Application.hpp"
+#include <QStringBuilder>
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"

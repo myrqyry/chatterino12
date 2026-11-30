@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/UserHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -10,7 +11,7 @@
 namespace chatterino::highlights {
 
 UserHighlight::UserHighlight(QStringView _id)
-    : id(_id)
+    : id(_id.toString())
 {
 }
 
@@ -36,7 +37,7 @@ QDebug operator<<(QDebug dbg, const UserHighlight &v)
 {
     dbg.nospace() << "UserHighlight("
                   << "name:" << v.name << ',' << "username:" << v.username
-                  << ',' << "enabled:" << v.enabled << ','
+                  << ',' << "enabled:" << debugOptional(v.enabled) << ','
                   << "outcome:" << v.outcome << ')';
 
     return dbg;

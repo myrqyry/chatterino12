@@ -61,9 +61,9 @@ EmotePtr getKickBadge()
         .name = {u"Kick"_s},
         .images =
             ImageSet{
-                Image::fromUrl({u":/badges/platform-kick-18.webp"_s}, 1.0,
+                Image::fromUrl({u":/chatterino7/badges/platform-kick-18.webp"_s}, 1.0,
                                {18, 18}),
-                Image::fromUrl({u":/badges/platform-kick-36.webp"_s}, .5,
+                Image::fromUrl({u":/chatterino7/badges/platform-kick-36.webp"_s}, .5,
                                {36, 36}),
             },
         .tooltip = Tooltip{},
@@ -77,9 +77,9 @@ EmotePtr getTwitchBadge()
         .name = {u"Twitch"_s},
         .images =
             ImageSet{
-                Image::fromUrl({u":/badges/platform-twitch-18.webp"_s}, 1.0,
+                Image::fromUrl({u":/chatterino7/badges/platform-twitch-18.webp"_s}, 1.0,
                                {18, 18}),
-                Image::fromUrl({u":/badges/platform-twitch-36.webp"_s}, .5,
+                Image::fromUrl({u":/chatterino7/badges/platform-twitch-36.webp"_s}, .5,
                                {36, 36}),
             },
         .tooltip = Tooltip{},
@@ -406,6 +406,10 @@ void LayeredEmoteElement::addToContainer(MessageLayoutContainer &container,
             float overallScale = emoteScale * container.getScale();
 
             auto largestSize = getBoundingBoxSize(images) * overallScale;
+            uint32_t modifierFlags=0;
+            for(const auto &layer:this->emotes_)
+                modifierFlags |= layer.ptr->modifierFlags.value_or(0);
+            if(modifierFlags & 8u)largestSize.setWidth(largestSize.width()*2);
             std::vector<QSizeF> individualSizes;
             individualSizes.reserve(this->emotes_.size());
             for (const auto &img : images)
@@ -435,6 +439,7 @@ std::vector<ImagePtr> LayeredEmoteElement::getLoadedImages(float scale)
 
     for (const auto &emote : this->emotes_)
     {
+        if(emote.ptr->hiddenModifier())continue;
         auto image = emote.ptr->images.getImageOrLoaded(scale);
         if (image->isEmpty())
         {

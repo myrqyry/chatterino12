@@ -13,6 +13,7 @@
 #include "singletons/Logging.hpp"
 #include "singletons/Settings.hpp"
 #include "util/ChannelHelpers.hpp"
+#include "util/ChatEventObserver.hpp"
 
 namespace {
 
@@ -187,6 +188,8 @@ void Channel::addMessage(MessagePtr message, MessageContext context,
         this->messageRemovedFromStart(deleted);
     }
 
+    if (context == MessageContext::Original)
+        ChatEventObserver::emitEvent(*this, "message", message, {}, overridingFlags);
     this->messageAppended.invoke(message, overridingFlags);
 }
 
@@ -219,6 +222,7 @@ void Channel::addOrReplaceTimeout(MessagePtr message, const QDateTime &now)
 
 void Channel::addOrReplaceClearChat(MessagePtr message, const QDateTime &now)
 {
+    ChatEventObserver::emitEvent(*this, "clear");
     addOrReplaceChannelClear(
         this->getMessageSnapshot(20), std::move(message), now,
         [this](auto /*idx*/, auto msg, auto replacement) {
@@ -418,6 +422,7 @@ void Channel::replaceMessage(size_t hint, const MessagePtr &message,
 
 void Channel::disableMessage(const QString &messageID)
 {
+    ChatEventObserver::emitEvent(*this, "delete", {}, messageID);
     auto msg = this->findMessageByID(messageID);
     if (msg != nullptr)
     {

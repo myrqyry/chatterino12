@@ -7,6 +7,7 @@
 #include "common/ChatterinoSetting.hpp"
 #include "singletons/Paths.hpp"
 #include "util/RapidJsonSerializeQString.hpp"
+#include "util/HostPalette.hpp"
 
 #include <pajlada/settings/setting.hpp>
 #include <QColor>
@@ -24,6 +25,7 @@
 namespace chatterino {
 
 class WindowManager;
+class HostStyle;
 
 struct ThemeDescriptor {
     QString key;
@@ -48,10 +50,13 @@ public:
 
     static const int AUTO_RELOAD_INTERVAL_MS = 500;
 
-    Theme(const Paths &paths);
+    Theme(const Paths &paths, bool embeddedInHost = false);
+    ~Theme();
+    HostStyle *hostStyle();
 
     bool isLightTheme() const;
     bool isSystemTheme() const;
+    bool isHostTheme() const;
 
     struct TabColors {
         QColor text;
@@ -193,7 +198,11 @@ private:
     // This will only be populated when auto-reloading themes
     QJsonObject currentThemeJson_;
 
+    std::unique_ptr<HostStyle> hostStyle_;
     QObject lifetime_;
+    bool embeddedInHost_ = false;
+    bool useHostPalette_ = false;
+    std::unique_ptr<HostPaletteObserver> hostPaletteObserver_;
 
     /**
      * Figure out which themes are available in the Themes directory

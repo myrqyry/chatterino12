@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "util/ChatEventObserver.hpp"
+#include "obs/TwitchEvent.hpp"
 #include "providers/twitch/IrcMessageHandler.hpp"
 
 #include "Application.hpp"
@@ -490,6 +492,9 @@ void IrcMessageHandler::handleRoomStateMessage(Communi::IrcMessage *message)
         twitchChannel->setRoomModes(roomModes);
     }
 
+    if(ChatEventObserver::hasStructured())
+        ChatEventObserver::emitStructured(*twitchChannel,obschat::twitchIrcEvent(
+            twitchChannel->getName(),*message,calculateMessageTime(message).toMSecsSinceEpoch()));
     twitchChannel->roomModesChanged.invoke();
 }
 
@@ -547,6 +552,9 @@ void IrcMessageHandler::handleClearChatMessage(Communi::IrcMessage *message)
             }
         }
 
+        if(ChatEventObserver::hasStructured())
+            ChatEventObserver::emitStructured(*chan,obschat::twitchIrcEvent(
+                chan->getName(),*message,time.toMSecsSinceEpoch()));
         chan->addOrReplaceTimeout(std::move(clearChat.message), time);
     }
 
@@ -587,6 +595,7 @@ void IrcMessageHandler::handleClearMessageMessage(Communi::IrcMessage *message)
     auto tags = message->tags();
 
     QString targetID = tags.getOrEmpty("target-msg-id");
+    ChatEventObserver::emitEvent(*chan, "delete", {}, targetID);
 
     auto msg = chan->findMessageByID(targetID);
     if (msg == nullptr)
@@ -774,6 +783,11 @@ void IrcMessageHandler::parseUserNoticeMessageInto(Communi::IrcMessage *message,
         return;
     }
 
+    // History uses a VectorMessageSink; only the actual live channel exports
+    // these provider notices, after the existing ignore and shared-chat checks.
+    if(&sink==static_cast<MessageSink *>(channel) && ChatEventObserver::hasStructured())
+        ChatEventObserver::emitStructured(*channel,obschat::twitchIrcEvent(
+            channel->getName(),*message,calculateMessageTime(message).toMSecsSinceEpoch()));
     if (msgType == "subgift")
     {
         // subgifts are special because they include two users

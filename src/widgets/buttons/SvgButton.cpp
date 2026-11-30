@@ -49,10 +49,9 @@ void SvgButton::themeChangedEvent()
 {
     Button::themeChangedEvent();
 
-    if (this->source_.dark == this->source_.light)
-    {
+    // The host palette may change even when both source names are identical.
+    if (this->source_.dark == this->source_.light && !this->theme->isHostTheme())
         return;
-    }
     this->loadSource();
     this->invalidateContent();
 }
@@ -77,9 +76,15 @@ void SvgButton::paintContent(QPainter &painter)
     QPoint topLeft{actualPadding.width(), actualPadding.height()};
     QSize contentSize = this->size() - 2 * actualPadding;
     auto bounds = QRectF{topLeft, contentSize};
+    const bool mingcute = this->currentSvgPath().contains("/mingcute/");
+    if (mingcute)
+    {
+        const int side = std::max(1, std::min({width(), height(), int(15 * scale())}));
+        bounds = QRectF((width()-side)/2., (height()-side)/2., side, side);
+    }
     this->svg_->render(&painter, bounds);
 
-    if (this->color_.has_value())
+    if (this->color_.has_value() || mingcute)
     {
         painter.save();
 
@@ -88,7 +93,7 @@ void SvgButton::paintContent(QPainter &painter)
         //
         // More info on how the composition modes work can be found here: https://doc.qt.io/qt-6/qpainter.html#CompositionMode-enum
         painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        painter.fillRect(bounds, *this->color_);
+        painter.fillRect(bounds, this->color_.value_or(this->theme->window.text));
 
         painter.restore();
     }
@@ -96,6 +101,15 @@ void SvgButton::paintContent(QPainter &painter)
 
 QString SvgButton::currentSvgPath() const
 {
+    if (this->theme->isHostTheme())
+    {
+        const auto &src = this->source_.dark;
+        if (src.contains("/settings-darkMode")) return ":/chatterino7/mingcute/settings-3.svg";
+        if (src.contains("/account-darkMode") || src.contains("/chatters-darkMode")) return ":/chatterino7/mingcute/group.svg";
+        if (src.contains("/pinnedMessage-chat")) return ":/chatterino7/mingcute/pin.svg";
+        if (src.contains("/update-darkMode")) return ":/chatterino7/mingcute/refresh-1.svg";
+        if (src.contains("/cancel.svg")) return ":/chatterino7/mingcute/close.svg";
+    }
     if (this->theme->isLightTheme())
     {
         return this->source_.light;

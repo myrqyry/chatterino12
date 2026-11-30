@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/MessageHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -13,7 +14,7 @@
 namespace chatterino::highlights {
 
 MessageHighlight::MessageHighlight(QStringView _id)
-    : id(_id)
+    : id(_id.toString())
 {
     this->rebuildInternalRegularExpression();
 }
@@ -101,8 +102,8 @@ QDebug operator<<(QDebug dbg, const MessageHighlight &v)
     dbg.nospace() << "MessageHighlight("
                   << "name:" << v.name << ',' << "pattern:" << v.pattern << ','
                   << "patternRegex:" << v.regexPattern << ','
-                  << "enabled:" << v.enabled << ',' << "isRegex:" << v.regex
-                  << ',' << "isCaseSensitive:" << v.caseSensitive << ','
+                  << "enabled:" << debugOptional(v.enabled) << ',' << "isRegex:" << debugOptional(v.regex)
+                  << ',' << "isCaseSensitive:" << debugOptional(v.caseSensitive) << ','
                   << "outcome:" << v.outcome << ')';
 
     return dbg;

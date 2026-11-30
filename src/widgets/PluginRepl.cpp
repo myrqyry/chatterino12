@@ -407,8 +407,8 @@ PluginRepl::PluginRepl(QString id, QWidget *parent)
         auto *top = new QHBoxLayout;
         this->ui.clear = new SvgButton(
             {
-                .dark = u":/buttons/cancel.svg"_s,
-                .light = u":/buttons/cancelDark.svg"_s,
+                .dark = u":/chatterino7/buttons/cancel.svg"_s,
+                .light = u":/chatterino7/buttons/cancelDark.svg"_s,
             },
             nullptr, {3, 3});
         this->ui.clear->setScaleIndependentSize({18, 18});
@@ -419,8 +419,8 @@ PluginRepl::PluginRepl(QString id, QWidget *parent)
 
         this->ui.reload = new SvgButton(
             {
-                .dark = u":/buttons/reloadLight.svg"_s,
-                .light = u":/buttons/reloadDark.svg"_s,
+                .dark = u":/chatterino7/buttons/reloadLight.svg"_s,
+                .light = u":/chatterino7/buttons/reloadDark.svg"_s,
             },
             nullptr, {3, 3});
         this->ui.reload->setScaleIndependentSize({18, 18});

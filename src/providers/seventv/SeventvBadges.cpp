@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/seventv/SeventvBadges.hpp"
+#include <QStringBuilder>
 
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"  // IWYU pragma: keep

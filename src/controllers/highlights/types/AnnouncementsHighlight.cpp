@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/highlights/types/AnnouncementsHighlight.hpp"
+#include "util/DebugOptional.hpp"
 
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
@@ -81,9 +82,9 @@ HighlightCheck AnnouncementsHighlight::buildCheck() const
 QDebug operator<<(QDebug dbg, const AnnouncementsHighlight &v)
 {
     dbg.nospace() << "AnnouncementsHighlight("
-                  << "enabled:" << v.enabled << ','
+                  << "enabled:" << debugOptional(v.enabled) << ','
                   << "overrideColoredAnnouncements:"
-                  << v.overrideColoredAnnouncements << ','
+                  << debugOptional(v.overrideColoredAnnouncements) << ','
                   << "outcome:" << v.outcome << ')';
 
     return dbg;

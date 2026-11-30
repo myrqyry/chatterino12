@@ -91,7 +91,7 @@ void TwitchBadges::loadTwitchBadges()
 
 void TwitchBadges::loadLocalBadges()
 {
-    QFile file(":/twitch-badges.json");
+    QFile file(":/chatterino7/twitch-badges.json");
     if (!file.open(QFile::ReadOnly))
     {
         // Despite erroring out, we still want to reach the same point

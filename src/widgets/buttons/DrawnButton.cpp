@@ -5,6 +5,7 @@
 #include "widgets/buttons/DrawnButton.hpp"
 
 #include "singletons/Theme.hpp"
+#include <QSvgRenderer>
 
 #include <QPainter>
 
@@ -90,6 +91,23 @@ void DrawnButton::paintContent(QPainter &painter)
         fg = this->getForeground();
     }
 
+    if (this->theme->hostStyle())
+    {
+        const QString path = this->symbol == Symbol::Plus
+            ? QStringLiteral(":/chatterino7/mingcute/add.svg")
+            : QStringLiteral(":/chatterino7/mingcute/dots-vertical.svg");
+        QSvgRenderer svg(path);
+        const int side = std::max(1, std::min({width(), height(), int(14 * scale())}));
+        QImage icon(side, side, QImage::Format_ARGB32_Premultiplied);
+        icon.fill(Qt::transparent);
+        QPainter ip(&icon);
+        svg.render(&ip);
+        ip.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        ip.fillRect(icon.rect(), this->theme->window.text);
+        ip.end();
+        painter.drawImage(QPoint((width()-side)/2, (height()-side)/2), icon);
+        return;
+    }
     if (bg.isValid())
     {
         painter.fillRect(this->rect(), bg);

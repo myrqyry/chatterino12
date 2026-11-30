@@ -29,7 +29,7 @@ struct AutomodCaughtHighlight {
     static constexpr QStringView ID = u"automodcaught";
     static constexpr QStringView TYPE_NAME = u"AutoMod Caught Message";
     static constexpr QStringView ICON_RESOURCE =
-        u":/buttons/settings-darkMode.svg";
+        u":/chatterino7/buttons/settings-darkMode.svg";
 
     static constexpr QStringView DEFAULT_NAME = u"AutoMod Caught Messages";
 

@@ -56,8 +56,11 @@ std::vector<BackupFile> findBackupsFor(const QString &directory,
 /// Attempt to load the file described in `fileData` using the `load` param.
 ///
 /// If the load fails and any backups are available, spawn a restore backups dialog.
+enum class LoadPolicy { Standalone, EmbeddedHost };
+
 void loadWithBackups(const FileData &fileData,
-                     const std::function<ExpectedStr<void>()> &load);
+                     const std::function<ExpectedStr<void>()> &load,
+                     LoadPolicy policy = LoadPolicy::Standalone);
 
 }  // namespace chatterino::backup
 

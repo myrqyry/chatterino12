@@ -5,6 +5,7 @@
 #include "util/Helpers.hpp"
 
 #include "Application.hpp"
+#include "util/AsyncRuntime.hpp"
 #include "common/QLogging.hpp"
 #include "providers/twitch/TwitchCommon.hpp"
 #include "singletons/Paths.hpp"
@@ -400,27 +401,24 @@ QStringView codepointSlice(QStringView str, qsizetype begin, qsizetype end)
 
 void removeFirstQS(QString &str)
 {
-    str.removeFirst();
+    str.remove(0, 1);
 }
 
 void removeLastQS(QString &str)
 {
-    str.removeLast();
+    str.chop(1);
 }
 
 void writeProviderEmotesCache(const QString &id, const QString &provider,
                               const QByteArray &bytes)
 {
-    auto *threadPool = QThreadPool::globalInstance();
-    if (threadPool == nullptr)
+    if (isAppAboutToQuit())
     {
-        // Must be exiting - do nothing
         return;
     }
-
-    threadPool->start([bytes, id, provider]() {
-        QString cacheKey = id % "." % provider;
-        QFile responseCache(getApp()->getPaths().cacheFilePath(cacheKey));
+    const auto cachePath = getApp()->getPaths().cacheFilePath(id % "." % provider);
+    AsyncRuntime::background([bytes, id, provider, cachePath]() {
+        QFile responseCache(cachePath);
 
         if (responseCache.open(QIODevice::WriteOnly))
         {

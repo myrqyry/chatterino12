@@ -389,6 +389,18 @@ void Client::onEntitlementCreate(
         case CosmeticKind::Paint: {
             app->getSeventvPaints()->assignPaintToUsers(
                 entitlement.refID, entitlement.connections);
+            QString platform,userId;
+            for(const auto &connection:entitlement.connections)
+            {
+                std::visit(variant::Overloaded{
+                    [&](const TwitchUser &u){if(!u.id.isEmpty()){platform="TWITCH";userId=u.id;}},
+                    [&](const KickUser &u){if(platform.isEmpty()&&u.id){platform="KICK";userId=QString::number(u.id);}}
+                },connection);
+            }
+            if(!userId.isEmpty())postToThread([id=entitlement.refID,platform,userId]{
+                if(auto *app=tryGetApp();app&&!isAppAboutToQuit())
+                    app->getSeventvPaints()->requestV4Paint(id,platform,userId);
+            });
         }
         break;
         case CosmeticKind::EmoteSet: {

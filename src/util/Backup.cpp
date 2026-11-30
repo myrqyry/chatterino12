@@ -107,7 +107,7 @@ std::vector<BackupFile> findBackupsFor(const QString &directory,
 }
 
 void loadWithBackups(const FileData &fileData,
-                     const std::function<ExpectedStr<void>()> &load)
+                     const std::function<ExpectedStr<void>()> &load, LoadPolicy policy)
 {
     while (true)
     {
@@ -118,6 +118,20 @@ void loadWithBackups(const FileData &fileData,
         }
         qCDebug(chatterinoSettings)
             << fileData.fileKind << "failed to load:" << loadResult.error();
+
+        if (policy == LoadPolicy::EmbeddedHost)
+        {
+            const auto path = QDir(fileData.directory).filePath(fileData.fileName);
+            if (QFileInfo::exists(path) || QFileInfo::exists(path + ".tmp") ||
+                anyBackupsOf(fileData.directory, fileData.fileName))
+            {
+                // Never enter a modal recovery dialog that can _Exit the host,
+                // or overwrite a damaged config with defaults.
+                throw std::runtime_error(
+                    (fileData.fileKind + ": " + loadResult.error()).toStdString());
+            }
+            return;
+        }
 
         if (!anyBackupsOf(fileData.directory, fileData.fileName))
         {

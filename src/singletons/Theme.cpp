@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "singletons/Theme.hpp"
+#include "util/HostStyle.hpp"
 
 #include "Application.hpp"
 #include "common/Literals.hpp"
@@ -19,6 +20,7 @@
 #include <QJsonDocument>
 #include <QSet>
 #include <QStyleHints>
+#include <algorithm>
 
 #include <cmath>
 #include <numbers>
@@ -238,6 +240,89 @@ void parseColors(const QJsonObject &root, const QJsonObject &fallbackTheme,
 #undef parseColor
 #undef _c2StringLit
 
+// OBS (including Colorway) publishes its semantic colors via QPalette.
+// Preserve opaque text and surfaces; use translucent accent overlays only
+// for selections and drag previews, rather than washing out chat text.
+QColor blend(QColor a, QColor b, double t)
+{
+    return QColor::fromRgbF(a.redF() * (1-t) + b.redF() * t,
+                           a.greenF() * (1-t) + b.greenF() * t,
+                           a.blueF() * (1-t) + b.blueF() * t);
+}
+
+double luminance(QColor c)
+{
+    auto linear = [](double x) {
+        return x <= .04045 ? x / 12.92 : std::pow((x + .055) / 1.055, 2.4);
+    };
+    return .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) +
+           .0722 * linear(c.blueF());
+}
+
+QColor readable(QColor ink, QColor bg)
+{
+    auto contrast = [bg](QColor c) {
+        const auto a = luminance(c), b = luminance(bg);
+        return (std::max(a,b)+.05)/(std::min(a,b)+.05);
+    };
+    const QColor target = contrast(Qt::black) > contrast(Qt::white)
+                              ? QColor(Qt::black) : QColor(Qt::white);
+    for (int i = 0; i <= 100; ++i)
+    {
+        auto candidate = blend(ink, target, i / 100.);
+        if (contrast(candidate) >= 4.5)
+            return candidate;
+    }
+    return target;
+}
+
+QJsonObject hostTheme(const QPalette &p)
+{
+    auto role = [&p](QPalette::ColorRole r) { return p.color(QPalette::Active,r); };
+    const auto window = role(QPalette::Window), base = role(QPalette::Base);
+    const auto button = role(QPalette::Button), accent = role(QPalette::Highlight);
+    const auto text = role(QPalette::Text), windowText = role(QPalette::WindowText);
+    const auto alt = blend(base, button, .45), hover = blend(button, accent, .12);
+    const auto selected = blend(button, accent, .23), border = blend(button, text, .23);
+    const auto muted = blend(text, base, .32);
+    auto hex = [](QColor c) { return c.name(c.alpha() == 255 ? QColor::HexRgb : QColor::HexArgb); };
+    auto alpha = [hex](QColor c, int a) { c.setAlpha(a); return hex(c); };
+    auto tab = [&](QColor bg, QColor line, QColor ink) {
+        return QJsonObject{{"text",hex(readable(ink,bg))},
+            {"backgrounds",QJsonObject{{"regular",hex(bg)},{"hover",hex(blend(bg,accent,.08))},{"unfocused",hex(bg)}}},
+            {"line",QJsonObject{{"regular",hex(line)},{"hover",hex(line)},{"unfocused",hex(line)}}}};
+    };
+    auto inks = [&](QColor bg) {
+        return QJsonObject{{"regular",hex(readable(text,bg))},{"caret",hex(readable(text,bg))},
+            {"link",hex(readable(role(QPalette::Link),bg))},{"system",hex(readable(muted,bg))},
+            {"chatPlaceholder",hex(readable(muted,bg))}};
+    };
+    return {{"metadata",QJsonObject{{"iconTheme",isLightHostPalette(p)?"dark":"light"},
+                                   {"fallbackTheme",isLightHostPalette(p)?"Light":"Dark"}}},
+        {"colors",QJsonObject{
+            {"accent",hex(accent)},
+            {"window",QJsonObject{{"background",hex(window)},{"text",hex(readable(windowText,window))}}},
+            {"tabs",QJsonObject{{"regular",tab(button,border,windowText)},
+                {"newMessage",tab(button,readable(muted,button),windowText)},
+                {"highlighted",tab(hover,accent,windowText)},{"selected",tab(selected,accent,windowText)},
+                {"dividerLine",hex(border)}}},
+            {"messages",QJsonObject{{"backgrounds",QJsonObject{{"regular",hex(base)},{"alternate",hex(alt)}}},
+                {"textColors",inks(base)},{"disabled",alpha(base,153)},{"selection",alpha(accent,80)},
+                {"highlightAnimationStart",alpha(accent,110)},{"highlightAnimationEnd",alpha(accent,0)}}},
+            {"scrollbars",QJsonObject{{"background","transparent"},{"thumb",hex(blend(base,text,.40))},
+                {"thumbSelected",hex(accent)}}},
+            {"splits",QJsonObject{{"background",hex(base)},{"messageSeperator",hex(border)},
+                {"dropPreview",alpha(accent,48)},{"dropPreviewBorder",hex(accent)},
+                {"dropTargetRect",alpha(accent,32)},{"dropTargetRectBorder",hex(accent)},
+                {"resizeHandle",alpha(accent,112)},{"resizeHandleBackground",alpha(accent,32)},
+                {"header",QJsonObject{{"background",hex(button)},{"border",hex(border)},
+                    {"focusedBackground",hex(selected)},{"focusedBorder",hex(accent)},
+                    {"text",hex(readable(windowText,button))},{"focusedText",hex(readable(windowText,selected))}}},
+                {"input",QJsonObject{{"background",hex(base)},{"backgroundPulse",hex(blend(base,accent,.18))},
+                    {"searchHighlightBackground",alpha(accent,80)},{"text",hex(readable(text,base))}}}}}
+        }}};
+}
+
 std::optional<QJsonObject> loadThemeFromPath(const QString &path)
 {
     QFile file(path);
@@ -281,22 +366,22 @@ namespace chatterino {
 const std::vector<ThemeDescriptor> Theme::builtInThemes{
     {
         .key = "White",
-        .path = ":/themes/White.json",
+        .path = ":/chatterino7/themes/White.json",
         .name = "White",
     },
     {
         .key = "Light",
-        .path = ":/themes/Light.json",
+        .path = ":/chatterino7/themes/Light.json",
         .name = "Light",
     },
     {
         .key = "Dark",
-        .path = ":/themes/Dark.json",
+        .path = ":/chatterino7/themes/Dark.json",
         .name = "Dark",
     },
     {
         .key = "Black",
-        .path = ":/themes/Black.json",
+        .path = ":/chatterino7/themes/Black.json",
         .name = "Black",
     },
 };
@@ -314,7 +399,15 @@ bool Theme::isSystemTheme() const
     return this->themeName == u"System"_s;
 }
 
-Theme::Theme(const Paths &paths)
+bool Theme::isHostTheme() const
+{
+    return this->embeddedInHost_ && this->themeName == u"Host"_s;
+}
+
+Theme::Theme(const Paths &paths, bool embeddedInHost)
+    : themeName("/appearance/theme/name", embeddedInHost ? "Host" : "Dark")
+    , embeddedInHost_(embeddedInHost)
+    , useHostPalette_(embeddedInHost || QT_VERSION < QT_VERSION_CHECK(6, 5, 0))
 {
     this->themeName.connect(
         [this](auto themeName) {
@@ -333,16 +426,42 @@ Theme::Theme(const Paths &paths)
 
     this->loadAvailableThemes(paths);
 
-    QObject::connect(QApplication::styleHints(),
-                     &QStyleHints::colorSchemeChanged, &this->lifetime_,
-                     [this] {
-                         if (this->isSystemTheme())
-                         {
-                             this->update();
-                         }
-                     });
+    if (this->useHostPalette_)
+    {
+        this->hostPaletteObserver_ = std::make_unique<HostPaletteObserver>(
+            [this] {
+                if (this->isSystemTheme() || this->isHostTheme())
+                {
+                    this->update();
+                }
+            }, nullptr, embeddedInHost);
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    else
+    {
+        QObject::connect(QApplication::styleHints(),
+                         &QStyleHints::colorSchemeChanged, &this->lifetime_,
+                         [this] {
+                             if (this->isSystemTheme())
+                             {
+                                 this->update();
+                             }
+                         });
+    }
+#endif
 
     this->update();
+}
+
+Theme::~Theme() = default;
+
+HostStyle *Theme::hostStyle()
+{
+    if (!this->isHostTheme() || qApp->styleSheet().isEmpty())
+        return nullptr;
+    if (!this->hostStyle_)
+        this->hostStyle_ = std::make_unique<HostStyle>();
+    return this->hostStyle_.get();
 }
 
 void Theme::update()
@@ -350,6 +469,13 @@ void Theme::update()
     auto currentTheme = [&]() -> QString {
         if (this->isSystemTheme())
         {
+            if (this->useHostPalette_)
+            {
+                return isLightHostPalette(QApplication::palette())
+                           ? this->lightSystemThemeName.getValue()
+                           : this->darkSystemThemeName.getValue();
+            }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
             switch (QApplication::styleHints()->colorScheme())
             {
                 case Qt::ColorScheme::Light:
@@ -358,6 +484,7 @@ void Theme::update()
                 case Qt::ColorScheme::Dark:
                     return this->darkSystemThemeName;
             }
+#endif
         }
         return this->themeName;
     };
@@ -371,7 +498,12 @@ void Theme::update()
     std::optional<QJsonObject> themeJSON;
     QString themePath;
     bool isCustomTheme = false;
-    if (!oTheme)
+    if (this->isHostTheme())
+    {
+        themeJSON = hostTheme(QApplication::palette());
+        isCustomTheme = true;
+    }
+    else if (!oTheme)
     {
         qCWarning(chatterinoTheme)
             << "Theme" << this->themeName
@@ -411,7 +543,7 @@ void Theme::update()
         return;
     }
 
-    if (this->isAutoReloading() && this->currentThemeJson_ == *themeJSON)
+    if (!this->isHostTheme() && this->isAutoReloading() && this->currentThemeJson_ == *themeJSON)
     {
         return;
     }
@@ -557,6 +689,11 @@ void Theme::parseFrom(const QJsonObject &root, bool isCustomTheme)
     // This assumes that we never update the application palette
     auto palette = QApplication::palette();
 
+    if (this->isHostTheme())
+    {
+        this->palette = palette;
+        return;
+    }
     if (this->isLightTheme())
     {
         palette.setColor(QPalette::Window, this->window.background);

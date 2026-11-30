@@ -54,7 +54,7 @@ private:
     SeventvEventAPI &manager_;
 
     struct LastPersonalEmoteAssignment {
-        QVarLengthArray<User, 1> connections;
+        UserConnections connections;
         QString emoteSetID;
         std::shared_ptr<const EmoteMap> emoteSet;
     };

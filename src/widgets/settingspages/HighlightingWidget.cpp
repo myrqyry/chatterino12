@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/settingspages/HighlightingWidget.hpp"
+#include <QStringBuilder>
 
 #include "common/QLogging.hpp"
 #include "controllers/highlights/ConfigureDialog.hpp"
@@ -143,7 +144,7 @@ HighlightingWidget::HighlightingWidget()
     auto *add = new QPushButton("Add");
     auto *addMenu = new QMenu;
     addMenu->addAction(
-        QIcon{":/buttons/text.svg"}, "Message highlight", this, [this, view] {
+        QIcon{":/chatterino7/buttons/text.svg"}, "Message highlight", this, [this, view] {
             auto id = highlights::generateID();
             highlights::MessageHighlight h{id};
             h.setPattern("my phrase");
@@ -152,7 +153,7 @@ HighlightingWidget::HighlightingWidget()
                                       ConfigureCloseBehaviour::Remove);
         });
     addMenu->addAction(
-        QIcon{":/settings/accounts.svg"}, "User highlight", this, [this, view] {
+        QIcon{":/chatterino7/settings/accounts.svg"}, "User highlight", this, [this, view] {
             auto id = highlights::generateID();
             highlights::UserHighlight h{id};
             h.setUsername("highlighted user");
@@ -161,7 +162,7 @@ HighlightingWidget::HighlightingWidget()
                                       ConfigureCloseBehaviour::Remove);
         });
     addMenu->addAction(
-        QIcon{":/buttons/shield.svg"}, "Badge highlight", this, [this, view] {
+        QIcon{":/chatterino7/buttons/shield.svg"}, "Badge highlight", this, [this, view] {
             auto id = highlights::generateID();
             highlights::BadgeHighlight h{id};
             h.setBadgeName(highlights::twitchBadges()[0].badgeName());
@@ -170,7 +171,7 @@ HighlightingWidget::HighlightingWidget()
                                       ConfigureCloseBehaviour::Remove);
         });
     addMenu->addAction(
-        QIcon{":/settings/filters.svg"}, "Filter highlight", this,
+        QIcon{":/chatterino7/settings/filters.svg"}, "Filter highlight", this,
         [this, view] {
             auto id = highlights::generateID();
             highlights::FilterHighlight h{id};
@@ -183,7 +184,7 @@ HighlightingWidget::HighlightingWidget()
     buttons->addWidget(add);
 
     auto *edit = new QPushButton("Edit...");
-    edit->setIcon(QIcon(":/buttons/edit.svg"));
+    edit->setIcon(QIcon(":/chatterino7/buttons/edit.svg"));
     buttons->addWidget(edit);
     QObject::connect(edit, &QPushButton::clicked, this, [this, view] {
         auto selectedRow = view->selectionModel()->selectedRows(0);

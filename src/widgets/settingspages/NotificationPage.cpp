@@ -5,6 +5,7 @@
 #include "widgets/settingspages/NotificationPage.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "controllers/notifications/NotificationController.hpp"
 #include "controllers/notifications/NotificationModel.hpp"
 #include "singletons/Settings.hpp"
@@ -39,8 +40,18 @@ NotificationPage::NotificationPage()
                     "must be logged in to receive live notifications."
                     "\nYou can be informed in multiple ways:");
 
+                if (getApp()->getArgs().embeddedInHost)
+                    settings
+                        .emplace<QLabel>(
+                            "OBS hosts the chat dock. Live alerts use sounds "
+                            "and OBS window attention. Standalone desktop "
+                            "notification services are unavailable.")
+                        ->setWordWrap(true);
                 settings.append(this->createCheckBox(
-                    "Flash taskbar", getSettings()->notificationFlashTaskbar));
+                    getApp()->getArgs().embeddedInHost
+                        ? "Request OBS window attention"
+                        : "Flash taskbar",
+                    getSettings()->notificationFlashTaskbar));
                 settings.append(
                     this->createCheckBox("Play sound for selected channels",
                                          getSettings()->notificationPlaySound));
@@ -52,37 +63,43 @@ NotificationPage::NotificationPage()
                     "Suppress live notifications on startup",
                     getSettings()->suppressInitialLiveNotification));
 #if defined(Q_OS_WIN) || defined(CHATTERINO_WITH_LIBNOTIFY)
-                settings.append(this->createCheckBox(
-                    "Show notification", getSettings()->notificationToast));
+                if (!getApp()->getArgs().embeddedInHost)
+                    settings.append(this->createCheckBox(
+                        "Show notification", getSettings()->notificationToast));
 #endif
 #ifdef Q_OS_WIN
-                settings.append(this->createCheckBox(
-                    "Create start menu shortcut (requires "
-                    "restart)",
-                    getSettings()->createShortcutForToasts,
-                    "When enabled, a shortcut will be created inside your "
-                    "start menu folder if needed by live notifications."
-                    "\n(On portable mode, this is disabled by "
-                    "default)"));
+                if (!getApp()->getArgs().embeddedInHost)
+                    settings.append(this->createCheckBox(
+                        "Create start menu shortcut (requires "
+                        "restart)",
+                        getSettings()->createShortcutForToasts,
+                        "When enabled, a shortcut will be created inside your "
+                        "start menu folder if needed by live notifications."
+                        "\n(On portable mode, this is disabled by "
+                        "default)"));
 #endif
 #if defined(Q_OS_WIN) || defined(CHATTERINO_WITH_LIBNOTIFY)
-                auto openIn = settings.emplace<QHBoxLayout>().withoutMargin();
+                if (!getApp()->getArgs().embeddedInHost)
                 {
-                    openIn
-                        .emplace<QLabel>(
-                            "Action when clicking on a notification:  ")
-                        ->setSizePolicy(QSizePolicy::Maximum,
-                                        QSizePolicy::Preferred);
+                    auto openIn =
+                        settings.emplace<QHBoxLayout>().withoutMargin();
+                    {
+                        openIn
+                            .emplace<QLabel>(
+                                "Action when clicking on a notification:  ")
+                            ->setSizePolicy(QSizePolicy::Maximum,
+                                            QSizePolicy::Preferred);
 
-                    // implementation of custom combobox done
-                    // because addComboBox only can handle strings-settings
-                    // int setting for the ToastReaction is desired
-                    openIn.append(this->createToastReactionComboBox())
-                        ->setSizePolicy(QSizePolicy::Maximum,
-                                        QSizePolicy::Preferred);
+                        // implementation of custom combobox done
+                        // because addComboBox only can handle strings-settings
+                        // int setting for the ToastReaction is desired
+                        openIn.append(this->createToastReactionComboBox())
+                            ->setSizePolicy(QSizePolicy::Maximum,
+                                            QSizePolicy::Preferred);
+                    }
+                    openIn->setContentsMargins(40, 0, 0, 0);
+                    openIn->setSizeConstraint(QLayout::SetMaximumSize);
                 }
-                openIn->setContentsMargins(40, 0, 0, 0);
-                openIn->setSizeConstraint(QLayout::SetMaximumSize);
 #endif
                 auto customSound =
                     layout.emplace<QHBoxLayout>().withoutMargin();
@@ -125,7 +142,7 @@ NotificationPage::NotificationPage()
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(
                     0, QHeaderView::Stretch);
 
-                QTimer::singleShot(1, [view] {
+                QTimer::singleShot(1, view, [view] {
                     view->getTableView()->resizeColumnsToContents();
                     view->getTableView()->setColumnWidth(0, 200);
                 });

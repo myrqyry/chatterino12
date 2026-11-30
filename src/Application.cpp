@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "Application.hpp"
+#include "messages/Image.hpp"
+#include "util/AsyncRuntime.hpp"
+#include "common/network/NetworkManager.hpp"
 
 #include "common/Args.hpp"
 #include "common/Channel.hpp"
@@ -71,6 +74,7 @@
 #include "widgets/Window.hpp"
 
 #include <miniaudio.h>
+#include <QStringBuilder>
 #include <QApplication>
 #include <QDesktopServices>
 
@@ -163,7 +167,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     : paths_(paths)
     , args_(_args)
     , modes_(modes)
-    , themes(new Theme(paths))
+    , themes(new Theme(paths, _args.embeddedInHost))
     , fonts(new Fonts(_settings))
     , logging(new Logging(_settings))
     , emotes(new EmoteController)
@@ -206,7 +210,7 @@ Application::Application(Settings &_settings, const Paths &paths,
 #ifdef CHATTERINO_HAVE_PLUGINS
     , plugins(new PluginController(paths))
 #endif
-    , nmServer(new NativeMessagingServer())
+    , nmServer(_args.embeddedInHost ? nullptr : new NativeMessagingServer())
     , updates(_updates)
 {
 }
@@ -222,7 +226,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     assert(!this->initialized);
 
     // Show changelog
-    if (!this->args_.isFramelessEmbed &&
+    if (!this->args_.embeddedInHost && !this->args_.isFramelessEmbed &&
         getSettings()->currentVersion.getValue() != "" &&
         getSettings()->currentVersion.getValue() != CHATTERINO_VERSION)
     {
@@ -293,7 +297,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     }
 #endif
 
-    if (!this->args_.isFramelessEmbed)
+    if (!this->args_.embeddedInHost && !this->args_.isFramelessEmbed)
     {
         this->initNm(this->modes_, paths);
     }
@@ -315,6 +319,10 @@ void Application::connect()
 
 int Application::run()
 {
+    if (this->args_.embeddedInHost)
+    {
+        throw std::logic_error("The host owns the Qt event loop");
+    }
     this->connect();
 
     if (!this->args_.isFramelessEmbed)
@@ -639,12 +647,19 @@ void Application::aboutToQuit()
 
     this->eventSub->setQuitting();
 
+    if (this->args_.embeddedInHost)
+    {
+        NetworkManager::deinit();
+        AsyncRuntime::shutdownEmbedded();
+    }
+
     this->twitch->aboutToQuit();
 
     this->hotkeys->save();
     this->windows->save();
 
     this->windows->closeAll();
+    this->windows->destroyEmbeddedWindows();
 }
 
 void Application::stop()
@@ -656,6 +671,10 @@ void Application::stop()
     this->twitchUsers.reset();
     this->streamerMode.reset();
     this->linkResolver.reset();
+    if (this->args_.embeddedInHost)
+    {
+        this->kickChatServer.reset();
+    }
     this->seventvEventAPI.reset();
     this->seventvEmotes.reset();
     this->ffzEmotes.reset();
@@ -687,6 +706,12 @@ void Application::stop()
     this->themes.reset();
     this->spellChecker.reset();
 
+    if (this->args_.embeddedInHost)
+    {
+#ifndef DISABLE_IMAGE_EXPIRATION_POOL
+        ImageExpirationPool::stopTimerIfCreated();
+#endif
+    }
     STOPPED.store(true);
 }
 

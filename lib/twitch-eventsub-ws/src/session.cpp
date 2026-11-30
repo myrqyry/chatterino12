@@ -577,6 +577,14 @@ boost::system::error_code Session::onNotification(
         return boost::system::error_code{};
     }
 
+    // The application handles custom reward redemption v1 in the raw
+    // notification callback above; no generated typed listener is required.
+    if(*metadata.subscriptionType=="channel.channel_points_custom_reward_redemption.add" &&
+       *metadata.subscriptionVersion=="1")
+    {
+        return {};
+    }
+
     auto it = NOTIFICATION_HANDLERS.find(
         {*metadata.subscriptionType, *metadata.subscriptionVersion});
     if (it == NOTIFICATION_HANDLERS.end())

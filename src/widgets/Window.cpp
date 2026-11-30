@@ -56,9 +56,12 @@
 
 namespace chatterino {
 
-Window::Window(WindowType type, QWidget *parent)
+Window::Window(WindowType type, QWidget *parent, bool embedded)
     : BaseWindow(
-          {BaseWindow::EnableCustomFrame, BaseWindow::ClearBuffersOnDpiChange},
+          embedded ? FlagsEnum<BaseWindow::Flags>{BaseWindow::EmbeddedWidget,
+                                                    BaseWindow::ClearBuffersOnDpiChange}
+                   : FlagsEnum<BaseWindow::Flags>{BaseWindow::EnableCustomFrame,
+                                                    BaseWindow::ClearBuffersOnDpiChange},
           parent)
     , type_(type)
     , notebook_(new SplitNotebook(this))
@@ -68,7 +71,10 @@ Window::Window(WindowType type, QWidget *parent)
     this->addLayout();
 
 #ifdef Q_OS_MACOS
-    this->addMenuBar();
+    if (!embedded)
+    {
+        this->addMenuBar();
+    }
 #endif
 
     this->signalHolder_.managedConnect(
@@ -179,6 +185,10 @@ bool Window::event(QEvent *event)
 
 void Window::closeEvent(QCloseEvent *)
 {
+    if (this->isEmbeddedWidget())
+    {
+        return;  // Closing chat must never close its host.
+    }
     if (isAppAboutToQuit())
     {
         qCWarning(chatterinoWidget)
@@ -243,16 +253,16 @@ void Window::addCustomTitlebarButtons()
             getApp()->getWindows()->showSettingsDialog(this);
         },
         SvgButton::Src{
-            .dark = ":/buttons/settings-darkMode.svg",
-            .light = ":/buttons/settings-lightMode.svg",
+            .dark = ":/chatterino7/buttons/settings-darkMode.svg",
+            .light = ":/chatterino7/buttons/settings-lightMode.svg",
         });
     settings->setPadding({3, 3});
 
     // updates
     auto *update = this->addTitleBarButton<SvgButton>(
         [] {}, SvgButton::Src{
-                   .dark = ":/buttons/update-darkMode.svg",
-                   .light = ":/buttons/update-lightMode.svg",
+                   .dark = ":/chatterino7/buttons/update-darkMode.svg",
+                   .light = ":/chatterino7/buttons/update-lightMode.svg",
                });
 
     initUpdateButton(*update, [] {}, this->signalHolder_);
@@ -589,7 +599,10 @@ void Window::addShortcuts()
          }},
         {"quit",
          [](std::vector<QString>) -> QString {
-             QApplication::exit();
+             if (!getApp()->getArgs().embeddedInHost)
+             {
+                 QApplication::exit();
+             }
              return "";
          }},
         {"moveTab",

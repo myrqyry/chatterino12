@@ -37,8 +37,8 @@ EditUserNotesDialog::EditUserNotesDialog(QWidget *parent)
 
     auto *headingButton = headerLayout
                               .emplace<SvgButton>(SvgButton::Src{
-                                  .dark = ":/buttons/heading-darkMode.svg",
-                                  .light = ":/buttons/heading-lightMode.svg",
+                                  .dark = ":/chatterino7/buttons/heading-darkMode.svg",
+                                  .light = ":/chatterino7/buttons/heading-lightMode.svg",
                               })
                               .getElement();
     QObject::connect(headingButton, &Button::leftClicked, this, [&] {
@@ -77,8 +77,8 @@ EditUserNotesDialog::EditUserNotesDialog(QWidget *parent)
 
     auto *boldButton = headerLayout
                            .emplace<SvgButton>(SvgButton::Src{
-                               .dark = ":/buttons/bold-darkMode.svg",
-                               .light = ":/buttons/bold-lightMode.svg",
+                               .dark = ":/chatterino7/buttons/bold-darkMode.svg",
+                               .light = ":/chatterino7/buttons/bold-lightMode.svg",
                            })
                            .getElement();
     QObject::connect(boldButton, &Button::leftClicked, this, [&] {
@@ -135,8 +135,8 @@ EditUserNotesDialog::EditUserNotesDialog(QWidget *parent)
 
     auto *italicButton = headerLayout
                              .emplace<SvgButton>(SvgButton::Src{
-                                 .dark = ":/buttons/italic-darkMode.svg",
-                                 .light = ":/buttons/italic-lightMode.svg",
+                                 .dark = ":/chatterino7/buttons/italic-darkMode.svg",
+                                 .light = ":/chatterino7/buttons/italic-lightMode.svg",
                              })
                              .getElement();
     QObject::connect(italicButton, &Button::leftClicked, this, [&] {
@@ -193,8 +193,8 @@ EditUserNotesDialog::EditUserNotesDialog(QWidget *parent)
 
     auto *quoteButton = headerLayout
                             .emplace<SvgButton>(SvgButton::Src{
-                                .dark = ":/buttons/quote-darkMode.svg",
-                                .light = ":/buttons/quote-lightMode.svg",
+                                .dark = ":/chatterino7/buttons/quote-darkMode.svg",
+                                .light = ":/chatterino7/buttons/quote-lightMode.svg",
                             })
                             .getElement();
     QObject::connect(quoteButton, &Button::leftClicked, this, [&] {
@@ -215,8 +215,8 @@ EditUserNotesDialog::EditUserNotesDialog(QWidget *parent)
 
     auto *linkButton = headerLayout
                            .emplace<SvgButton>(SvgButton::Src{
-                               .dark = ":/buttons/link-darkMode.svg",
-                               .light = ":/buttons/link-lightMode.svg",
+                               .dark = ":/chatterino7/buttons/link-darkMode.svg",
+                               .light = ":/chatterino7/buttons/link-lightMode.svg",
                            })
                            .getElement();
     QObject::connect(linkButton, &Button::leftClicked, this, [&] {
@@ -257,8 +257,8 @@ EditUserNotesDialog::EditUserNotesDialog(QWidget *parent)
 
     auto *listButton = headerLayout
                            .emplace<SvgButton>(SvgButton::Src{
-                               .dark = ":/buttons/bullet-list-darkMode.svg",
-                               .light = ":/buttons/bullet-list-lightMode.svg",
+                               .dark = ":/chatterino7/buttons/bullet-list-darkMode.svg",
+                               .light = ":/chatterino7/buttons/bullet-list-lightMode.svg",
                            })
                            .getElement();
     QObject::connect(listButton, &Button::leftClicked, this, [&] {

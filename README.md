@@ -1,101 +1,134 @@
-![chatterinoLogo](https://user-images.githubusercontent.com/41973452/272541622-52457e89-5f16-4c83-93e7-91866c25b606.png)
-Chatterino7 [![GitHub Actions Build (Windows, Ubuntu, MacOS)](https://github.com/seventv/chatterino7/actions/workflows/build.yml/badge.svg?branch=chatterino7)](https://github.com/SevenTV/chatterino7/actions?query=workflow%3ABuild+branch%3Achatterino7) [![Chocolatey Package](https://img.shields.io/chocolatey/v/chatterino7?include_prereleases)](https://chocolatey.org/packages/chatterino7)
-============
+# Chatterino12
 
-Chatterino7 is a fork of Chatterino 2. This fork mainly contains features that aren't accepted into Chatterino 2, most notably 7TV subscriber features.
+**Native Twitch and Kick chat inside OBS Studio, powered by the real Chatterino7 C++/Qt client.**
 
-### Features of Chatterino7
+Chatterino12 is an independent experimental fork of Chatterino7 that embeds the upstream chat renderer, providers, split notebook, account controls and settings in a native OBS dock. It is not a browser dock, window capture or external Chatterino process.
 
-- 7TV Name Paints
+> **Experimental source preview.** Linux is locally qualified on the specific OBS/Qt combination below. Windows/macOS and hosted CI are not yet qualified. No stable binary release is available.
 
-- 7TV Personal Emotes
+The name continues the Chatterino2 → Chatterino7 → Chatterino12 progression and nods to OBS’s 2012 debut. The installed module filename, dock ID, configuration directory and v1 bridge identifiers retain their original names to preserve interoperability and existing layouts.
 
-- 7TV Animated Profile Avatars
+## Features
 
-- 4x Images (7TV and FFZ)
+- Native chat tabs, splits, composer, message rendering and moderation controls.
+- Upstream Twitch and Kick providers and 7TV, BTTV and FFZ support, including Chatterino7's emote and cosmetic implementations and native FFZ modifier effects.
+- **Follow OBS theme**: use the active host palette and native Qt styles for chat surfaces, tabs, controls and settings. Compatible with Colorway, including Neumorphic palettes, and other OBS themes.
+- Compact 22-pixel chat chrome, palette-tinted MingCute icons and smaller settings navigation.
+- [OBS-aware preferences](docs/OBS_SETTINGS.md): standalone-only controls are omitted, automatic Streamer Mode follows active streaming/recording, and the dock gear and Tools open unified OBS integration settings, with full Chatterino preferences available in the same window.
+- Independent accounts, preferences, themes and cache under the OBS module configuration directory.
+- Resizable, floatable native dock; sensible content size hints prevent vertical collapse.
+- Opt-in [native chat event bridge](docs/CHAT_EVENT_BRIDGE.md) for Overlay Kit and OBS automation, with channel-scoped events and actions.
+- Standalone Chatterino build remains available.
 
-### Screenshots
+## Status
 
-![Example of Personal Emotes](https://user-images.githubusercontent.com/27637025/227032811-837c56eb-7724-431b-b00e-b944c9289dff.png)
-![Example of Paints](https://user-images.githubusercontent.com/27637025/227034147-cb1fcd76-dbae-4878-9551-96ffa64dd1a9.png)
+| Platform | Status |
+| --- | --- |
+| Linux | Built, tested and installed against OBS 32.2.0 with Qt 6.4.2 |
+| Windows | Planned; module build and packaging not yet validated |
+| macOS | Planned; module build and packaging not yet validated |
 
-### Downloads
+Linux verification includes a real OBS startup/shutdown smoke test, linked Qt dock tests (including floating/redocking and resizing), pending HTTP cancellation, async lifetime checks, palette/style rendering and isolated configuration recovery. Live chat has been exercised in a user installation; authenticated provider and cosmetic coverage is not comprehensive. No hot reload. Lua plugins, bundled AVIF decoding, updater, crash handler and libnotify are disabled in the initial module build.
 
-**Stable builds** can be downloaded from the [releases section](https://github.com/SevenTV/chatterino7/releases/latest).
+## Build on Linux
 
-To test new features, you can download the **nighly build** [here](https://github.com/SevenTV/chatterino7/releases/tag/nightly-build).
+Use the **same dynamic Qt runtime and OBS SDK ABI as the installed OBS**. The tested environment uses CMake 3.28, Ninja, GCC 13 (C++23), Qt 6.4.2 including Widgets, Network, SVG, WebSockets and private development headers, Boost and OpenSSL. Install appropriate development packages for your distribution; see [upstream Linux instructions](BUILDING_ON_LINUX.md) for additional dependencies.
 
-Windows users can install Chatterino7 [from Chocolatey](https://chocolatey.org/packages/chatterino7).
-
-### Issues
-
-If you have issues such as crashes or weird behaviour regarding 7TV features, report them [in the issue-section](https://github.com/SevenTV/chatterino7/issues). If you have issues with other features, please report them [in the upstream issue-section](https://github.com/Chatterino/chatterino2/issues).
-
-### Discord
-
-If you don't have a GitHub account and want to report issues or want to join the community you can join the official 7TV Discord using the link here: <https://discord.com/invite/7tv>.
-
-### AVIF Support
-
-When building Chatterino 7, you might not have access to a static build of `libavif`. In that case, you can define `CHATTERINO_NO_AVIF_PLUGIN` in CMake. If you have `qavif.so` from [kimageformats](https://invent.kde.org/frameworks/kimageformats) installed on your system, Chatterino will pick it up and use AVIF images.
-
-## Original Chatterino 2 Readme
-
-Chatterino 2 is a chat client for [Twitch.tv](https://twitch.tv).
-The Chatterino 2 wiki can be found [here](https://wiki.chatterino.com).
-Contribution guidelines can be found [here](https://wiki.chatterino.com/Contributing%20for%20Developers).
-
-## Download
-
-Current releases are available at [https://chatterino.com](https://chatterino.com).
-Windows users can also install Chatterino [from Chocolatey](https://chocolatey.org/packages/chatterino).
-
-## Nightly build
-
-You can download the latest Chatterino 2 build over [here](https://github.com/Chatterino/chatterino2/releases/tag/nightly-build)
-
-You might also need to install the [VC++ Redistributables](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft if you do not have it installed already.  
-If you still receive an error about `MSVCR120.dll missing`, then you should install the [VC++ 2013 Restributable](https://download.microsoft.com/download/2/E/6/2E61CFA4-993B-4DD4-91DA-3737CD5CD6E3/vcredist_x64.exe).
-
-## Building
-
-To get source code with required submodules run:
-
-```shell
-git clone --recurse-submodules https://github.com/Chatterino/chatterino2.git
-```
-
-or
-
-```shell
-git clone https://github.com/Chatterino/chatterino2.git
-cd chatterino2
+```sh
+git clone https://github.com/myrqyry/chatterino12.git
+cd chatterino12
 git submodule update --init --recursive
+
+cmake -S . -B build-obs-probe -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_APP=OFF \
+  -DBUILD_OBS_PLUGIN=ON \
+  -DBUILD_OBS_HOST_TESTS=ON \
+  -DCHATTERINO_PLUGINS=OFF \
+  -DCHATTERINO_NO_AVIF_PLUGIN=ON \
+  -DCHATTERINO_UPDATER=OFF \
+  -DBUILD_WITH_CRASHPAD=OFF \
+  -DBUILD_WITH_LIBNOTIFY=OFF \
+  -DUSE_PRECOMPILED_HEADERS=OFF \
+  -DSKIP_JSON_GENERATION=ON
+
+cmake --build build-obs-probe --target chatterino7-obs -j 4
 ```
 
-- [Building on Windows](../master/BUILDING_ON_WINDOWS.md)
-- [Building on Windows with vcpkg](../master/BUILDING_ON_WINDOWS_WITH_VCPKG.md)
-- [Building on Linux](../master/BUILDING_ON_LINUX.md)
-- [Building on macOS](../master/BUILDING_ON_MAC.md)
-- [Building on FreeBSD](../master/BUILDING_ON_FREEBSD.md)
+If CMake cannot locate OBS, set `libobs_DIR` and `obs-frontend-api_DIR` to the matching SDK's CMake package directories. Do not mix OBS or Qt versions across SDK and runtime.
 
-## Git blame
+The module is produced at `build-obs-probe/src/chatterino7-obs.so`. Build with `BUILD_APP=ON` as well to compile the standalone executable.
 
-This project has big commits in the history which touch most files while only doing stylistic changes. To improve the output of git-blame, consider setting:
+## Install and use
 
-```shell
-git config blame.ignoreRevsFile .git-blame-ignore-revs
+Close OBS, then run:
+
+```sh
+./scripts/install-obs-linux.sh
 ```
 
-This will ignore all revisions mentioned in the [`.git-blame-ignore-revs`
-file](./.git-blame-ignore-revs). GitHub does this by default.
+The installer copies the module and licenses into `~/.config/obs-studio/plugins/chatterino7-obs/` (or the equivalent XDG configuration directory), preserves an existing package in a rollback directory, and creates the module-specific `enable-experimental` marker. Start OBS normally and enable **Docks → Chatterino12**.
 
-## Code style
+Open the chat settings from the dock or **Tools → Chatterino12 Settings** to configure accounts, channels and preferences. Under **General → Interface → Theme**, choose **Follow OBS theme** to inherit the current OBS palette and styling. Built-in and custom Chatterino JSON themes remain available. Colorway's standalone JSON exports provide colors in the unmodified Chatterino client; full native style inheritance is specific to the embedded integration.
 
-The code is formatted using [clang-format](https://clang.llvm.org/docs/ClangFormat.html). Our configuration is found in the [.clang-format](.clang-format) file in the repository root directory.
+To disable the experimental module, close OBS and remove its `plugin_config/chatterino7-obs/enable-experimental` marker (and unset `CHATTERINO7_OBS_EXPERIMENTAL` if previously set). To uninstall, remove only the installed `plugins/chatterino7-obs` package while OBS is closed. The separate plugin configuration directory can be kept to preserve accounts and preferences.
 
-For more contribution guidelines, take a look at [the wiki](https://wiki.chatterino.com/Contributing%20for%20Developers/).
+## Verification
 
-## Doxygen
+```sh
+./scripts/test-obs-host-mode.sh
+cmake --build build-obs-probe --target obs-host-window-test \
+  obs-host-streamer-mode-test obs-host-safety-test \
+  obs-host-network-shutdown-test obs-host-async-test \
+  obs-host-chat-event-test obs-host-chat-bridge-test -j 4
 
-Doxygen is used to generate project information daily and is available [here](https://doxygen.chatterino.com).
+for test in obs-host-window-test obs-host-streamer-mode-test \
+  obs-host-safety-test obs-host-network-shutdown-test obs-host-async-test \
+  obs-host-chat-event-test obs-host-chat-bridge-test; do
+  QT_QPA_PLATFORM=offscreen "build-obs-probe/src/$test"
+done
+
+xvfb-run -a python3 scripts/test-obs-module-smoke.py \
+  build-obs-probe/src/chatterino7-obs.so
+```
+
+The Linux smoke harness uses bubblewrap, Xvfb, python-xlib, system OBS and a disposable profile with external networking disabled. It does not touch the everyday OBS configuration. Tests may require distro-specific runtime paths. See [OBS settings](docs/OBS_SETTINGS.md) and [distribution notes](docs/DISTRIBUTION.md) for scope and limitations.
+
+## Upstream and licensing
+
+The combined Chatterino12 port is distributed under the [GNU General Public License, version 3 or later](LICENSE) (GPL-3.0-or-later), consistent with Aftermarket.
+
+Based on [SevenTV/chatterino7](https://github.com/SevenTV/chatterino7), itself a fork of [Chatterino/chatterino2](https://github.com/Chatterino/chatterino2). The exact original [MIT license and copyright notice](LICENSES/MIT.txt), source history, and existing file-level license grants are preserved. Third-party components and assets retain their own terms; MingCute icons are licensed under Apache-2.0. See [LICENSES](LICENSES/) and [asset provenance](resources/mingcute/NOTICE.txt).
+
+See [third-party licensing and binary release requirements](docs/DISTRIBUTION.md)
+for the dependency inventory and outstanding distribution checks.
+
+This is an independent port, not an official OBS, Chatterino or 7TV release. Report OBS-specific issues here rather than to upstream. The [original upstream README](README.upstream.md) describes the standalone project and upstream downloads.
+
+## Native CI
+
+The [Native OBS verification](.github/workflows/native-obs.yml) workflow calls
+our shared [obs-plugin-ci](https://github.com/myrqyry/obs-plugin-ci) at a pinned
+revision. Its initial qualification target is Linux x86_64 / OBS 32.2.0.
+Dispatch it manually in Actions; automatic PR checks will be enabled after
+the hosted driver is qualified. The driver builds against a pinned OBS SDK,
+runs eight test groups (16 individual regression checks), checks ELF
+dependencies and stages only the module and license notices into a verified
+test archive. Artifact upload is disabled during source-preview qualification;
+no binary release is published. The actual OBS runtime smoke test
+remains a separate local test.
+
+For a configured local Linux build, the same package verifier can be run
+without installing into OBS:
+
+```sh
+./scripts/verify-obs-linux.sh build-obs-probe /usr/local "$(mktemp -d)" 8
+```
+
+Use the matching SDK prefix in place of `/usr/local` when necessary.
+
+The inherited [upstream standalone CI](docs/upstream-ci/) is archived for
+reference, not executed by this repository. Windows/macOS qualification
+and release packaging are not yet configured. Dependabot checks active
+module submodules weekly; disabled feature/platform dependencies are kept
+pinned until their builds are qualified.

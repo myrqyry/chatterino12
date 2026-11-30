@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "widgets/splits/SplitInput.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/enums/MessageOverflow.hpp"
@@ -20,6 +21,7 @@
 #include "singletons/ImageUploader.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
+#include "util/HostStyle.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/Helpers.hpp"
 #include "util/LayoutCreator.hpp"
@@ -149,7 +151,9 @@ SplitInput::SplitInput(QWidget *parent, Split *_chatWidget,
     // destroyed, so we can safely ignore this signal's connection.
     std::ignore = this->ui_.textEdit->focusLost.connect([this] {
         this->hideCompletionPopup();
+        this->update();
     });
+    std::ignore = this->ui_.textEdit->focused.connect([this] { this->update(); });
     this->scaleChangedEvent(this->scale());
     this->signalHolder_.managedConnect(getApp()->getHotkeys()->onItemsUpdated,
                                        [this]() {
@@ -309,8 +313,8 @@ void SplitInput::initLayout()
     auto replyCancelButton = replyHbox
                                  .emplace<SvgButton>(
                                      SvgButton::Src{
-                                         .dark = ":/buttons/cancel.svg",
-                                         .light = ":/buttons/cancelDark.svg",
+                                         .dark = ":/chatterino7/buttons/cancel.svg",
+                                         .light = ":/chatterino7/buttons/cancelDark.svg",
                                      },
                                      nullptr, QSize{4, 0})
                                  .assign(&this->ui_.cancelReplyButton);
@@ -375,8 +379,8 @@ void SplitInput::initLayout()
 
         this->ui_.emoteButton = new SvgButton(
             {
-                .dark = ":/buttons/emote.svg",
-                .light = ":/buttons/emoteDark.svg",
+                .dark = ":/chatterino7/buttons/emote.svg",
+                .light = ":/chatterino7/buttons/emoteDark.svg",
             },
             nullptr, QSize{6, 3});
         box->addWidget(this->ui_.emoteButton, 0, Qt::AlignRight);
@@ -484,6 +488,16 @@ void SplitInput::themeChangedEvent()
         this->ui_.historySearchWrap->setPalette(palette);
     }
 
+    // The native frame is painted once around the entire composer.
+    // Keep the text viewport transparent so it cannot cover that frame.
+    const bool native = this->theme->hostStyle() != nullptr;
+    this->ui_.textEdit->setStyleSheet(native
+        ? "QTextEdit { background: transparent; border: none; margin: 0; padding: 2px; min-height: 0; }"
+        : "");
+    this->ui_.textEdit->viewport()->setAutoFillBackground(!native);
+    this->ui_.inputWrapper->setContentsMargins(native ? 4 : 1, native ? 3 : 1,
+                                               native ? 4 : 1, native ? 3 : 1);
+
     // Theme changed, reset current background color
     this->setBackgroundColor(this->theme->splits.input.background);
     this->backgroundColorAnimation.setStartValue(
@@ -493,7 +507,11 @@ void SplitInput::themeChangedEvent()
     this->backgroundColorAnimation.stop();
     this->updateTextEditPalette();
 
-    if (this->theme->isLightTheme())
+    if (native)
+    {
+        this->ui_.replyLabel->setStyleSheet("color: " + this->theme->splits.input.text.name());
+    }
+    else if (this->theme->isLightTheme())
     {
         this->ui_.replyLabel->setStyleSheet("color: #333");
     }
@@ -1548,8 +1566,24 @@ void SplitInput::paintEvent(QPaintEvent * /*event*/)
     };
 
     const auto inputBoxRect = this->ui_.inputWrapper->geometry();
-    painter.fillRect(inputBoxRect, this->backgroundColor());
-    drawBorder(inputBoxRect);
+    if (auto *hostStyle = this->theme->hostStyle())
+    {
+        hostStyle->input(painter, inputBoxRect, this->ui_.textEdit->hasFocus(), underMouse());
+        if (this->backgroundColor() != this->theme->splits.input.background)
+        {
+            QColor pulse = this->theme->accent;
+            pulse.setAlpha(40);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(pulse);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.drawRoundedRect(inputBoxRect.adjusted(3,3,-3,-3), 5, 5);
+        }
+    }
+    else
+    {
+        painter.fillRect(inputBoxRect, this->backgroundColor());
+        drawBorder(inputBoxRect);
+    }
 
     if (this->enableInlineReplying_ && this->replyTarget_ != nullptr)
     {
@@ -1762,7 +1796,14 @@ void SplitInput::updateTextEditPalette()
                    : this->theme->tabs.selected.backgrounds.regular);
 
     // Background color
-    p.setBrush(QPalette::Base, this->backgroundColor());
+    if (this->theme->hostStyle())
+    {
+        p.setBrush(QPalette::Base, Qt::transparent);
+        p.setColor(QPalette::Highlight, this->theme->palette.color(QPalette::Highlight));
+        p.setColor(QPalette::HighlightedText, this->theme->palette.color(QPalette::HighlightedText));
+    }
+    else
+        p.setBrush(QPalette::Base, this->backgroundColor());
 
     this->ui_.textEdit->setPalette(p);
 }

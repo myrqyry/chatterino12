@@ -1,6 +1,7 @@
 #include "providers/kick/KickAccount.hpp"
 
 #include "Application.hpp"
+#include <QStringBuilder>
 #include "common/ChatterinoSetting.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"

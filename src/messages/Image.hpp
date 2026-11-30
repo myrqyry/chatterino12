@@ -158,6 +158,7 @@ class ImageExpirationPool
 public:
     ImageExpirationPool();
     static ImageExpirationPool &instance();
+    static void stopTimerIfCreated();
 
     void addImagePtr(ImagePtr imgPtr);
     void removeImagePtr(Image *rawPtr);

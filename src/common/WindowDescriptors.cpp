@@ -14,6 +14,7 @@
 #include "util/QMagicEnumTagged.hpp"
 #include "widgets/Window.hpp"
 
+#include <QStringBuilder>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>

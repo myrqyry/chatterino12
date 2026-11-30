@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "controllers/commands/builtin/twitch/LowTrust.hpp"
+#include <QStringBuilder>
 
 #include "Application.hpp"
 #include "common/QLogging.hpp"

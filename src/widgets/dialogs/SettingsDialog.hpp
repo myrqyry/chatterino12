@@ -20,6 +20,7 @@ class QLineEdit;
 namespace chatterino {
 
 class SettingsPage;
+class HostSettingsPage;
 class SettingsDialogTab;
 class ModerationPage;
 enum class SettingsTabId;
@@ -36,6 +37,7 @@ enum class SettingsDialogPreference {
     Highlights,
     ModerationActions,
     About,
+    HostIntegration,
 };
 
 class SettingsDialog : public BaseWindow
@@ -66,6 +68,9 @@ private:
     void setElementFilter(const QString &query);
     bool eventFilter(QObject *object, QEvent *event) override;
 
+    void showFullPreferences(bool full);
+    HostSettingsPage *hostPage_{};
+    bool fullPreferences_ = true;
     void onOkClicked();
     void onCancelClicked();
     void addShortcuts() override;
@@ -77,6 +82,7 @@ private:
         QStackedLayout *pageStack{};
         QPushButton *okButton{};
         QPushButton *cancelButton{};
+        QPushButton *fullButton{};
         QLineEdit *search{};
     } ui_;
     std::vector<SettingsDialogTab *> tabs_;

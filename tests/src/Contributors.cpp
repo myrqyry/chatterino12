@@ -12,7 +12,7 @@ namespace chatterino {
 
 TEST(Contributors, AvatarsReadable)
 {
-    QFile contributorsFile(":/contributors.txt");
+    QFile contributorsFile(":/chatterino7/contributors.txt");
     ASSERT_TRUE(contributorsFile.open(QFile::ReadOnly));
 
     QTextStream stream(&contributorsFile);
@@ -41,7 +41,7 @@ TEST(Contributors, AvatarsReadable)
     }
 
     QPixmap anonAvatar;
-    ASSERT_TRUE(anonAvatar.load(":/avatars/anon.png"));
+    ASSERT_TRUE(anonAvatar.load(":/chatterino7/avatars/anon.png"));
 }
 
 }  // namespace chatterino

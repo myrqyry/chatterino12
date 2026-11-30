@@ -4,45 +4,77 @@
 
 #include "common/network/NetworkManager.hpp"
 
+#include "common/network/NetworkTask.hpp"
+#include "common/network/NetworkPrivate.hpp"
+
 #include <QNetworkAccessManager>
+#include <mutex>
 
 namespace chatterino {
+
+namespace {
+std::mutex submissionMutex;
+bool accepting = false;
+}
 
 QThread *NetworkManager::workerThread = nullptr;
 QNetworkAccessManager *NetworkManager::accessManager = nullptr;
 
 void NetworkManager::init()
 {
-    assert(!NetworkManager::workerThread);
-    assert(!NetworkManager::accessManager);
+    std::lock_guard lock(submissionMutex);
+    assert(!workerThread && !accessManager);
+    workerThread = new QThread;
+    workerThread->setObjectName("NetworkWorker");
+    accessManager = new QNetworkAccessManager;
+    accessManager->moveToThread(workerThread);
+    QObject::connect(workerThread, &QThread::finished, accessManager,
+                     &QObject::deleteLater);
+    workerThread->start();
+    accepting = true;
+}
 
-    NetworkManager::workerThread = new QThread;
-    NetworkManager::workerThread->setObjectName("NetworkWorker");
-    NetworkManager::workerThread->start();
-
-    NetworkManager::accessManager = new QNetworkAccessManager;
-    NetworkManager::accessManager->moveToThread(NetworkManager::workerThread);
+void NetworkManager::submit(std::shared_ptr<NetworkData> data)
+{
+    std::lock_guard lock(submissionMutex);
+    if (!accepting)
+    {
+        return;
+    }
+    auto *manager = accessManager;
+    QMetaObject::invokeMethod(manager, [manager, data = std::move(data)]() mutable {
+        auto *task = new network::detail::NetworkTask(std::move(data));
+        task->setParent(manager);
+        task->run();
+    }, Qt::QueuedConnection);
 }
 
 void NetworkManager::deinit()
 {
-    assert(NetworkManager::workerThread);
-    assert(NetworkManager::accessManager);
-
-    // delete the access manager first:
-    // - put the event on the worker thread
-    // - wait for it to process
-    NetworkManager::accessManager->deleteLater();
-    NetworkManager::accessManager = nullptr;
-
-    if (NetworkManager::workerThread)
     {
-        NetworkManager::workerThread->quit();
-        NetworkManager::workerThread->wait();
+        std::lock_guard lock(submissionMutex);
+        if (!accepting)
+        {
+            return;
+        }
+        accepting = false;
     }
-
-    NetworkManager::workerThread->deleteLater();
-    NetworkManager::workerThread = nullptr;
+    // All accepted submissions precede this barrier. Delete tasks on their
+    // own thread before the access manager destroys its outstanding replies.
+    auto *manager = accessManager;
+    QMetaObject::invokeMethod(manager, [manager] {
+        const auto tasks = manager->findChildren<network::detail::NetworkTask *>(
+            QString{}, Qt::FindDirectChildrenOnly);
+        for (auto *task : tasks)
+        {
+            delete task;
+        }
+    }, Qt::BlockingQueuedConnection);
+    workerThread->quit();
+    workerThread->wait();
+    delete workerThread;
+    workerThread = nullptr;
+    accessManager = nullptr;
 }
 
 }  // namespace chatterino

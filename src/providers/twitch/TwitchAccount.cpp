@@ -5,6 +5,7 @@
 #include "providers/twitch/TwitchAccount.hpp"
 
 #include "Application.hpp"
+#include "util/AsyncRuntime.hpp"
 #include "common/Channel.hpp"
 #include "common/network/NetworkResult.hpp"  // IWYU pragma: keep
 #include "common/QLogging.hpp"
@@ -168,7 +169,7 @@ void TwitchAccount::tryLoadBlocks()
             qCWarning(chatterinoTwitch).noquote()
                 << "Fetching blocks failed:" << error << "- retrying";
             auto delay = this->blocksRetryBackoff_.next();
-            QTimer::singleShot(delay, [this, retryToken] {
+            AsyncRuntime::schedule(std::chrono::duration_cast<std::chrono::milliseconds>(delay), [this, retryToken] {
                 if (retryToken.isCancelled())
                 {
                     return;

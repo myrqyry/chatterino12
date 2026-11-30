@@ -44,7 +44,7 @@ FiltersPage::FiltersPage()
     view->getTableView()->horizontalHeader()->setSectionResizeMode(
         1, QHeaderView::Stretch);
 
-    QTimer::singleShot(1, [view] {
+    QTimer::singleShot(1, view, [view] {
         view->getTableView()->resizeColumnsToContents();
         view->getTableView()->setColumnWidth(0, 150);
         view->getTableView()->setColumnWidth(2, 125);
