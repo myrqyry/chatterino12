@@ -10,7 +10,8 @@ The name continues the Chatterino2 → Chatterino7 → Chatterino12 progression 
 
 ## Features
 
-- Native chat tabs, splits, composer, message rendering and moderation controls.
+- Native chat tabs, splits, composer, message rendering and moderation controls. Offline-tab pinning, Escape reply cancellation and last-read scrollbar markers.
+- Configurable Twitch gigantified emotes with parser-resolved bridge metadata; idle button animation timers sleep until needed.
 - Upstream Twitch and Kick providers and 7TV, BTTV and FFZ support, including Chatterino7's emote and cosmetic implementations and native FFZ modifier effects.
 - **Follow OBS theme**: use the active host palette and native Qt styles for chat surfaces, tabs, controls and settings. Compatible with Colorway, including Neumorphic palettes, and other OBS themes.
 - Compact 22-pixel chat chrome, palette-tinted MingCute icons and smaller settings navigation.

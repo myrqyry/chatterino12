@@ -20,9 +20,18 @@ SvgButton::SvgButton(Src source, BaseWidget *parent, QSize padding)
     this->setContentCacheEnabled(true);
 }
 
+SvgButton::Src SvgButton::source() const
+{
+    return this->source_;
+}
+
 void SvgButton::setSource(Src source)
 {
-    // TODO: compare sources before trying to load / invalidate?
+    if (this->source_.dark == source.dark &&
+        this->source_.light == source.light)
+    {
+        return;
+    }
     this->source_ = std::move(source);
     this->loadSource();
     this->invalidateContent();

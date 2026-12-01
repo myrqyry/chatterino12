@@ -238,6 +238,7 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
      }},
     {HotkeyCategory::SplitInput,
      {
+         {"cancelReply", ActionDefinition{.displayName = "Cancel reply"}},
          {"clear", ActionDefinition{"Clear message"}},
          {"copy",
           ActionDefinition{
@@ -261,7 +262,7 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
               .maxCountArguments = 1,
               .possibleArguments = HOTKEY_ARG_WITH_OR_WITHOUT_SELECTION,
               .argumentsPrompt = "Select text from cursor to start:",
-              // XXX: write a hover for this that doesn't suck
+              .argumentsPromptHover = "Move to the start of the draft, optionally extending the current selection.",
           }},
          {"cursorToEnd",
           ActionDefinition{
@@ -272,7 +273,7 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
               .maxCountArguments = 1,
               .possibleArguments = HOTKEY_ARG_WITH_OR_WITHOUT_SELECTION,
               .argumentsPrompt = "Select text from cursor to end:",
-              // XXX: write a hover for this that doesn't suck
+              .argumentsPromptHover = "Move to the end of the draft, optionally extending the current selection.",
           }},
          {"nextMessage", ActionDefinition{"Choose next sent message"}},
          {"openEmotesPopup", ActionDefinition{"Open emotes list"}},
@@ -280,6 +281,20 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
          {"previousMessage",
           ActionDefinition{"Choose previously sent message"}},
          {"redo", ActionDefinition{"Redo"}},
+         {"selectReplyTarget",
+          ActionDefinition{
+              .displayName = "Select message to reply to",
+              .argumentDescription = "<direction: older or newer>",
+              .minCountArguments = 1,
+              .maxCountArguments = 1,
+              .possibleArguments{
+                  {"Older", {"older"}},
+                  {"Newer", {"newer"}},
+              },
+              .argumentsPrompt = "Direction:",
+              .argumentsPromptHover =
+                  "Which direction to select a message from?",
+          }},
          {"selectAll", ActionDefinition{"Select all"}},
          {"selectWord", ActionDefinition{"Select word"}},
          {"sendMessage",

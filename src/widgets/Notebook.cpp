@@ -1503,6 +1503,10 @@ SplitNotebook::SplitNotebook(Window *parent)
             {
                 case NotebookTabVisibility::LiveOnly:
                     this->setTabVisibilityFilter([](const NotebookTab *tab) {
+                        if (tab->alwaysShow())
+                        {
+                            return true;
+                        }
                         return tab->isLive();
                     });
                     break;
@@ -1630,20 +1634,20 @@ void SplitNotebook::addCustomButtons()
     }
     else
     {
-        settingsBtn->setVisible(
-            !getSettings()->hidePreferencesButton.getValue());
+        auto updateVisibility = [this, settingsBtn] {
+            const bool hasShortcut = !getApp()->getHotkeys()->getDisplaySequence(
+                HotkeyCategory::Window, "openSettings").isEmpty();
+            const bool visible = !getSettings()->hidePreferencesButton.getValue() || !hasShortcut;
+            if (settingsBtn->isHidden() == visible)
+            {
+                settingsBtn->setVisible(visible);
+                this->performLayout();
+            }
+        };
+        updateVisibility();
+        getSettings()->hidePreferencesButton.connect(updateVisibility, this->signalHolder_, false);
+        this->signalHolder_.managedConnect(getApp()->getHotkeys()->onItemsUpdated, updateVisibility);
 
-        getSettings()->hidePreferencesButton.connect(
-            [this, settingsBtn](bool hide) {
-                auto oldVisibility = settingsBtn->isVisible();
-                auto newVisibility = !hide;
-                settingsBtn->setVisible(newVisibility);
-                if (oldVisibility != newVisibility)
-                {
-                    this->performLayout();
-                }
-            },
-            this->signalHolder_, false);
     }
 
     QObject::connect(settingsBtn, &Button::leftClicked, [this] {
@@ -1728,7 +1732,10 @@ void SplitNotebook::addCustomButtons()
 #endif
 
     // streamer mode
-    this->streamerModeIcon_ = this->addCustomButton<PixmapButton>();
+    this->streamerModeIcon_ = this->addCustomButton<SvgButton>(SvgButton::Src{
+        .dark = ":/chatterino7/buttons/streamerModeEnabledDark.svg",
+        .light = ":/chatterino7/buttons/streamerModeEnabledLight.svg",
+    });
     QObject::connect(this->streamerModeIcon_, &Button::leftClicked, [this] {
         getApp()->getWindows()->showSettingsDialog(
             this, SettingsDialogPreference::StreamerMode);
@@ -1746,19 +1753,10 @@ void SplitNotebook::updateStreamerModeIcon()
     {
         return;
     }
-    // A duplicate of this code is in Window class
-    // That copy handles the TitleBar icon in Window (main window on Windows)
-    // This one is the one near splits (on linux and mac or non-main windows on Windows)
-    if (getTheme()->isLightTheme())
-    {
-        this->streamerModeIcon_->setPixmap(
-            getResources().buttons.streamerModeEnabledLight);
-    }
+    if (this->theme->isHostTheme())
+        this->streamerModeIcon_->setColor(this->theme->window.text);
     else
-    {
-        this->streamerModeIcon_->setPixmap(
-            getResources().buttons.streamerModeEnabledDark);
-    }
+        this->streamerModeIcon_->setColor(std::nullopt);
 
     auto oldVisibility = this->streamerModeIcon_->isVisible();
     auto newVisibility = getApp()->getStreamerMode()->isEnabled();

@@ -129,6 +129,16 @@ retain their range metadata. Synthetic messages without parser metadata
 retain the previous complete-token fallback. Unicode emoji remain text so the overlay can apply its selected emoji
 renderer. Twitch GIF and cheermote fragments are described below.
 
+A Twitch `gigantified-emote-message` marks the last valid native emote
+with an optional boolean `gigantified: true` on its emote fragment. Earlier
+emotes keep normal size. Native rendering preserves the marker across clones
+and zero-width layers, with an independent 1x/2x/4x scale preference. Consumers
+can ignore the optional field; Overlay Kit development supports bounded 4x
+chat rendering without multiplying its emote-only jumbo setting.
+Native highlight/filter badge metadata includes source-channel moderator/VIP
+badges for shared chat, but exported `roles` and `badgeRefs` remain scoped to
+the receiving room, not the source room.
+
 Twitch emotes retain their actual provider IDs. Both Twitch and Kick caches
 refresh when a provider ID is reused with a different code. Invalid Kick
 markers do not mask later valid ones; overlapping invalid Twitch ranges no

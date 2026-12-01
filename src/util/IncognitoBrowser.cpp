@@ -3,6 +3,13 @@
 // SPDX-License-Identifier: MIT
 
 #include "util/IncognitoBrowser.hpp"
+#include "Application.hpp"
+#include "singletons/WindowManager.hpp"
+#include "widgets/Window.hpp"
+#include "singletons/Settings.hpp"
+#include <QDesktopServices>
+#include <QUrl>
+#include <QMessageBox>
 #ifdef USEWINSDK
 #    include "util/WindowsHelper.hpp"
 #elif defined(Q_OS_UNIX) and !defined(Q_OS_DARWIN)
@@ -130,8 +137,29 @@ bool supportsIncognitoLinks()
 bool openLinkIncognito(const QString &link)
 {
     auto browserExe = getDefaultBrowserExecutable();
-    return QProcess::startDetached(browserExe,
-                                   {getPrivateSwitch(browserExe), link});
+    const auto privateSwitch = getPrivateSwitch(browserExe);
+    return !browserExe.isEmpty() && !privateSwitch.isEmpty() &&
+           QProcess::startDetached(browserExe, {privateSwitch, link});
+}
+
+void openStreamUrl(const QString &url)
+{
+    if (getSettings()->openLinksIncognito && getSettings()->openStreamsIncognito)
+    {
+        if (!supportsIncognitoLinks() || !openLinkIncognito(url))
+        {
+            // Do not silently expose a URL in a normal browser after a
+            // private launch has been requested.
+            auto *dialog = new QMessageBox(QMessageBox::Warning,
+                "Private browser unavailable",
+                "Unable to open this stream in private mode. Check the default browser or disable private stream links.",
+                QMessageBox::Ok, &getApp()->getWindows()->getMainWindow());
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->open();
+        }
+        return;
+    }
+    QDesktopServices::openUrl(QUrl(url));
 }
 
 }  // namespace chatterino

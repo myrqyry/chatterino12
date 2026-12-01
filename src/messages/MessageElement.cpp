@@ -287,6 +287,12 @@ EmotePtr EmoteElement::getEmote() const
     return this->emote_;
 }
 
+EmoteElement *EmoteElement::setGigantified(bool gigantified)
+{
+    this->gigantified_ = gigantified;
+    return this;
+}
+
 void EmoteElement::addToContainer(MessageLayoutContainer &container,
                                   const MessageLayoutContext &ctx)
 {
@@ -297,8 +303,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
 
     if (ctx.flags.has(MessageElementFlag::EmoteImage))
     {
-        auto image =
-            this->emote_->images.getImageOrLoaded(container.getImageScale());
+        const auto gigantifiedScale =
+            this->gigantified_ ? std::clamp(getSettings()->gigantifiedEmoteScale.getValue(), 1.F, 4.F)
+                               : 1.F;
+        auto image = this->emote_->images.getImageOrLoaded(
+            container.getImageScale() * gigantifiedScale);
 
         if (image->isEmpty())
         {
@@ -309,6 +318,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
             auto emoteScale = getSettings()->emoteScale.getValue();
 
             auto size = image->size() * container.getScale() * emoteScale;
+
+            if (this->gigantified_)
+            {
+                size *= gigantifiedScale;
+            }
 
             container.addElement(this->makeImageLayoutElement(image, size));
             return;
@@ -356,6 +370,10 @@ QJsonObject EmoteElement::toJson() const
     {
         base["text"_L1] = this->textElement_->toJson();
     }
+    if (this->gigantified_)
+    {
+        base["gigantified"_L1] = true;
+    }
 
     return base;
 }
@@ -369,6 +387,7 @@ std::unique_ptr<MessageElement> EmoteElement::clone() const
 {
     auto elem = std::make_unique<EmoteElement>(this->emote_, this->getFlags(),
                                                this->textColor_);
+    elem->gigantified_ = this->gigantified_;
     elem->cloneFrom(*this);
     return elem;
 }
@@ -396,14 +415,16 @@ void LayeredEmoteElement::addToContainer(MessageLayoutContainer &container,
     {
         if (ctx.flags.has(MessageElementFlag::EmoteImage))
         {
-            auto images = this->getLoadedImages(container.getImageScale());
+            const auto gigantifiedScale = this->gigantified_
+                ? std::clamp(getSettings()->gigantifiedEmoteScale.getValue(), 1.F, 4.F) : 1.F;
+            auto images = this->getLoadedImages(container.getImageScale() * gigantifiedScale);
             if (images.empty())
             {
                 return;
             }
 
             auto emoteScale = getSettings()->emoteScale.getValue();
-            float overallScale = emoteScale * container.getScale();
+            float overallScale = emoteScale * container.getScale() * gigantifiedScale;
 
             auto largestSize = getBoundingBoxSize(images) * overallScale;
             uint32_t modifierFlags=0;
@@ -575,6 +596,7 @@ QJsonObject LayeredEmoteElement::toJson() const
 
     base["textElementColor"_L1] = this->textElementColor_.toString();
 
+    if (this->gigantified_) base["gigantified"_L1] = true;
     return base;
 }
 
@@ -588,6 +610,7 @@ std::unique_ptr<MessageElement> LayeredEmoteElement::clone() const
     std::vector<Emote> emotesCopy = this->emotes_;
     auto elem = std::make_unique<LayeredEmoteElement>(
         std::move(emotesCopy), this->getFlags(), this->textElementColor_);
+    elem->gigantified_ = this->gigantified_;
     elem->cloneFrom(*this);
     return elem;
 }
@@ -773,7 +796,7 @@ TextElement::TextElement(const QString &text, MessageElementFlags flags,
     this->words_ = text.split(' ');
     // fourtf: add logic to store multiple spaces after message
 }
-TextElement::TextElement(TextElement::CloneTag /*hack*/, QStringList words,
+TextElement::TextElement(TextElement::CloneTag /*clone tag*/, QStringList words,
                          MessageElementFlags flags, const MessageColor &color,
                          FontStyle style)
     : MessageElement(flags)
@@ -1069,7 +1092,7 @@ SingleLineTextElement::SingleLineTextElement(const QString &text,
 {
 }
 SingleLineTextElement::SingleLineTextElement(
-    SingleLineTextElement::CloneConstructorTag /*hack*/, QStringList words,
+    SingleLineTextElement::CloneConstructorTag /*clone tag*/, QStringList words,
     MessageElementFlags flags, const MessageColor &color, FontStyle style)
     : MessageElement(flags)
     , color_(color)
@@ -1229,7 +1252,7 @@ LinkElement::LinkElement(const Parsed &parsed, const QString &fullUrl,
     this->setTooltip(parsed.original);
 }
 
-LinkElement::LinkElement(TextElement::CloneTag /*hack*/, QStringList lowercase,
+LinkElement::LinkElement(TextElement::CloneTag /*clone tag*/, QStringList lowercase,
                          QStringList original, const QString &fullUrl,
                          MessageElementFlags flags, const MessageColor &color,
                          FontStyle style)
@@ -1295,7 +1318,7 @@ MentionElement::MentionElement(const QString &displayName, QString loginName_,
 {
 }
 
-MentionElement::MentionElement(TextElement::CloneTag /* hack */,
+MentionElement::MentionElement(TextElement::CloneTag /* clone tag */,
                                QStringList words, QString loginName_,
                                const MessageColor &fallbackColor_,
                                const MessageColor &userColor_,

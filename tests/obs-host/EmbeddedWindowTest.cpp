@@ -6,7 +6,27 @@
 #include "common/network/NetworkManager.hpp"
 #include "controllers/commands/builtin/chatterino/Debugging.hpp"
 #include "controllers/commands/CommandContext.hpp"
+#include "controllers/commands/CommandController.hpp"
+#include "controllers/commands/Command.hpp"
+#include "util/Helpers.hpp"
+#include "util/DebugCount.hpp"
+#include "util/IncognitoBrowser.hpp"
+#include "util/StreamLink.hpp"
+#include <QFile>
+#include <QMessageBox>
+#include <QProcess>
+#include "messages/Message.hpp"
+#include "messages/MessageElement.hpp"
+#include "providers/twitch/TwitchChannel.hpp"
+#include "common/WindowDescriptors.hpp"
+#include "widgets/Scrollbar.hpp"
+#include <QTextEdit>
+#include <QKeyEvent>
+#include <QSet>
+#include <QEnterEvent>
 #include "controllers/hotkeys/HotkeyController.hpp"
+#include "controllers/hotkeys/Hotkey.hpp"
+#include <QMenu>
 #include "obs/DockContents.hpp"
 #include "providers/IvrApi.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -65,6 +85,19 @@ public:
     QUrl opened;
 public Q_SLOTS:
     void capture(const QUrl &url) { opened = url; }
+};
+
+class AnimationTimerProbe : public QObject
+{
+public:
+    QSet<QObject *> receivers;
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() == QEvent::Timer)
+            if (auto *timer = qobject_cast<QTimer *>(object); timer && timer->interval() == 20)
+                receivers.insert(object);
+        return false;
+    }
 };
 
 int main(int argc, char **argv)
@@ -192,6 +225,224 @@ int main(int argc, char **argv)
     QDesktopServices::unsetUrlHandler("https");
     CHECK(captured.opened == QUrl("https://myrqyry.github.io/overlay-kit/"));
 
+    auto wait = [](int ms) {
+        QEventLoop loop;
+        QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+        loop.exec();
+    };
+    AnimationTimerProbe timerProbe;
+    host.installEventFilter(&timerProbe);
+    wait(140);
+    const auto baselineTimers = timerProbe.receivers;
+    timerProbe.receivers.clear();
+    DrawnButton idleButton(DrawnButton::Symbol::Plus, {}, nullptr);
+    wait(140);
+    const bool idle = (timerProbe.receivers - baselineTimers).isEmpty();
+    timerProbe.receivers.clear();
+    QEnterEvent enter(QPointF(1, 1), QPointF(1, 1), QPointF(1, 1));
+    QCoreApplication::sendEvent(&idleButton, &enter);
+    wait(120);
+    const bool animates = !(timerProbe.receivers - baselineTimers).isEmpty();
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(&idleButton, &leave);
+    wait(160);
+    timerProbe.receivers.clear();
+    wait(100);
+    const bool settles = (timerProbe.receivers - baselineTimers).isEmpty();
+    host.removeEventFilter(&timerProbe);
+    const bool lowBits = kFormatNumbers(100) == "100" && kFormatNumbers(1000) == "1K";
+    const bool fallback = app.getCommands()->execCustomCommand(
+        {"/cmd", "one"}, Command("/cmd", "{1} and {2;two}"), true, channel) == "one and two";
+    std::cout << "Upstream regression idle=" << idle << " animates=" << animates
+              << " settles=" << settles << " lowBits=" << lowBits
+              << " numericFallback=" << fallback << std::endl;
+    CHECK(idle && animates && settles && lowBits && fallback);
+
+    {
+        BaseWindow popup(BaseWindow::DisableLayoutSave, nullptr);
+        popup.resize(340, 210);
+        popup.move(60, 70);
+        popup.show();
+        host.processEvents();
+        const QRect restored = popup.geometry();
+        popup.showMaximized();
+        host.processEvents();
+        CHECK(popup.getBounds() == restored);
+        popup.showNormal();
+        host.processEvents();
+        CHECK(popup.getBounds() == popup.geometry());
+    }
+    CHECK(window->getBounds() == window->geometry());
+    {
+        SplitDescriptor descriptor;
+        descriptor.setChannel(IndirectChannel(channel));
+        CHECK(descriptor.channelName_ == channel->getName());
+        descriptor.kickChannelID = 123;
+        descriptor.mcIndex = 4;
+        descriptor.children.push_back({"kick", "stale"});
+        descriptor.setChannel(IndirectChannel(Channel::getEmpty()));
+        CHECK(descriptor.channelName_.isEmpty() && descriptor.children.empty());
+        CHECK(descriptor.kickChannelID == 0 && descriptor.mcIndex == 0);
+    }
+    QDesktopServices::setUrlHandler("https", &captured, "capture");
+    settings.openLinksIncognito = true;
+    settings.openStreamsIncognito = false;
+    openStreamUrl("https://kick.com/example");
+    CHECK(captured.opened == QUrl("https://kick.com/example"));
+    settings.openLinksIncognito = false;
+    settings.openStreamsIncognito = true;
+    openStreamUrl("https://www.twitch.tv/example");
+    CHECK(captured.opened == QUrl("https://www.twitch.tv/example"));
+    QDesktopServices::unsetUrlHandler("https");
+    CHECK(QSvgRenderer(QStringLiteral(":/chatterino7/buttons/streamerModeEnabledDark.svg")).isValid());
+    CHECK(QSvgRenderer(QStringLiteral(":/chatterino7/buttons/streamerModeEnabledLight.svg")).isValid());
+    app.getWindows()->queueSave();
+    CHECK(DebugCount::getDebugText().contains("WindowLayoutSaveQueued:"));
+#ifndef Q_OS_WIN
+    {
+        // An actual child process exits with a failure after successful launch.
+        QTemporaryDir fixture;
+        CHECK(fixture.isValid());
+        QFile executable(fixture.filePath("streamlink"));
+        CHECK(executable.open(QIODevice::WriteOnly));
+        CHECK(executable.write("#!/bin/sh\nprintf 'streamlink fixture error\\n' >&2\nexit 7\n") > 0);
+        executable.close();
+        CHECK(executable.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto custom = settings.streamlinkUseCustomPath.getValue();
+        const auto path = settings.streamlinkPath.getValue();
+        settings.streamlinkUseCustomPath = true;
+        settings.streamlinkPath = fixture.path();
+        openStreamlink("https://example.invalid/fixture", "best");
+        QEventLoop wait;
+        QTimer::singleShot(900, &wait, &QEventLoop::quit);
+        wait.exec();
+        QMessageBox *error = nullptr;
+        for (auto *box : window->findChildren<QMessageBox *>())
+            if (box->windowTitle() == "Streamlink error") error = box;
+        settings.streamlinkUseCustomPath = custom;
+        settings.streamlinkPath = path;
+        CHECK(error);
+        CHECK(error->detailedText().contains("streamlink fixture error"));
+        error->close();
+        host.processEvents();
+    }
+#endif
+
+
+    auto &notebook = window->getNotebook();
+    auto *offline = notebook.addPage(false);
+    CHECK(offline && offline->getTab());
+    // A tab already on screen must follow a changed shortcut.
+    QAction *closeTabAction = nullptr;
+    for (auto *menu : offline->getTab()->findChildren<QMenu *>())
+        for (auto *action : menu->actions())
+            if (action->text() == "Close Tab")
+                closeTabAction = action;
+    CHECK(closeTabAction);
+    auto originalClose = app.getHotkeys()->getHotkeyByName("remove tab");
+    CHECK(originalClose);
+    app.getHotkeys()->replaceHotkey("remove tab", std::make_shared<Hotkey>(
+        HotkeyCategory::Window, QKeySequence("Ctrl+Alt+F8"), "removeTab",
+        std::vector<QString>{}, "remove tab"));
+    app.getHotkeys()->onItemsUpdated.invoke();
+    const bool tabShortcutUpdated = closeTabAction->shortcut() == QKeySequence("Ctrl+Alt+F8");
+    app.getHotkeys()->replaceHotkey("remove tab", originalClose);
+    app.getHotkeys()->onItemsUpdated.invoke();
+    CHECK(tabShortcutUpdated);
+    settings.tabVisibility = NotebookTabVisibility::LiveOnly;
+    notebook.refresh();
+    CHECK(!offline->getTab()->isVisible());
+    offline->getTab()->setAlwaysShow(true);
+    notebook.refresh();
+    CHECK(offline->getTab()->isVisible());
+    QJsonObject savedTab;
+    WindowManager::encodeTab(offline, false, savedTab);
+    CHECK(TabDescriptor::loadFromJSON(savedTab).alwaysShow_);
+    CHECK(!TabDescriptor::loadFromJSON({}).alwaysShow_);
+    offline->getTab()->setAlwaysShow(false);
+    notebook.refresh();
+    CHECK(!offline->getTab()->isVisible());
+    settings.tabVisibility = NotebookTabVisibility::AllTabs;
+    notebook.refresh();
+
+    auto &input = split->getInput();
+    auto reply = std::make_shared<Message>();
+    reply->displayName = "viewer";
+    input.setReply(reply, channel);
+    input.insertText("keep my draft");
+    CHECK(input.getInputText() == "@viewer keep my draft");
+    auto *edit = input.findChild<QTextEdit *>();
+    CHECK(edit);
+    mainWindow.activateWindow();
+    edit->setFocus();
+    host.processEvents();
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(edit, &escape);
+    CHECK(input.getInputText() == "keep my draft");
+    input.setInputText({});
+    reply.reset();
+
+    // Actual dock-local shortcuts navigate eligible messages without sending.
+    {
+        auto replyChannel = std::make_shared<TwitchChannel>("reply_navigation_fixture");
+        split->setChannel(IndirectChannel(replyChannel));
+        auto makeMessage = [](QString id, QString name, bool system) {
+            auto msg = std::make_shared<Message>();
+            msg->id = id;
+            msg->loginName = name;
+            msg->displayName = name;
+            msg->channelName = "reply_navigation_fixture";
+            msg->timestamp = QDateTime::currentDateTime();
+            if (system)
+                msg->flags.set(MessageFlag::System);
+            msg->elements.emplace_back(std::make_unique<TextElement>(
+                name, MessageElementFlag::Text));
+            return msg;
+        };
+        replyChannel->addMessage(makeMessage("older", "older", false), MessageContext::Repost);
+        replyChannel->addMessage(makeMessage("system", "system", true), MessageContext::Repost);
+        replyChannel->addMessage(makeMessage("newer", "newer", false), MessageContext::Repost);
+        host.processEvents();
+        auto activate = [&](const QKeySequence &key) {
+            for (auto *shortcut : split->findChildren<QShortcut *>())
+                if (shortcut->key() == key) {
+                    QMetaObject::invokeMethod(shortcut, "activated", Qt::DirectConnection);
+                    return true;
+                }
+            return false;
+        };
+        input.setInputText("draft");
+        CHECK(activate(QKeySequence("Ctrl+Up")));
+        CHECK(input.getInputText().trimmed() == "@newer draft");
+        CHECK(activate(QKeySequence("Ctrl+Up")));
+        CHECK(input.getInputText().trimmed() == "@older draft");
+        CHECK(activate(QKeySequence("Ctrl+Down")));
+        CHECK(input.getInputText().trimmed() == "@newer draft");
+        CHECK(activate(QKeySequence("Ctrl+Down")));
+        CHECK(input.getInputText().trimmed() == "draft");
+        input.setInputText({});
+        split->setChannel(IndirectChannel(channel));
+    }
+
+    {
+        // Isolated real scrollbar: the live ChannelView can recalculate its
+        // bounds during grab(), so use a fixed message range for this paint test.
+        Scrollbar markerBar(100, nullptr);
+        settings.lastMessageColor = "#ff17dd";
+        markerBar.setMinimum(0);
+        markerBar.setMaximum(10);
+        markerBar.resize(16, 100);
+        markerBar.setLastMessageMarker(5);
+        auto image = markerBar.grab().toImage();
+        const auto center = image.pixelColor(image.width()/2, image.height()/2);
+        std::cout << "Last-read marker center=" << center.name().toStdString()
+                  << " size=" << image.width() << "x" << image.height() << std::endl;
+        CHECK(center == QColor("#ff17dd"));
+        markerBar.setLastMessageMarker(std::nullopt);
+        image = markerBar.grab().toImage();
+        CHECK(image.pixelColor(image.width()/2, image.height()/2) != QColor("#ff17dd"));
+    }
+
     const auto beforeCommands = channel->getMessageSnapshot().size();
     const auto logPath = config.filePath("must-not-create.log");
     const CommandContext command{{"/debug-enable-logfile", logPath}, channel, nullptr, nullptr};
@@ -227,8 +478,12 @@ int main(int argc, char **argv)
         return page;
     };
     auto buttons = window->getNotebook().findChildren<SvgButton *>(QString(), Qt::FindDirectChildrenOnly);
-    CHECK(buttons.size() == 2);
-    CHECK(QMetaObject::invokeMethod(buttons.front(), "leftClicked", Qt::DirectConnection));
+    CHECK(buttons.size() == 3);
+    SvgButton *settingsButton = nullptr;
+    for (auto *button : buttons)
+        if (button->source().dark.endsWith("/settings-darkMode.svg")) settingsButton = button;
+    CHECK(settingsButton);
+    CHECK(QMetaObject::invokeMethod(settingsButton, "leftClicked", Qt::DirectConnection));
     QEventLoop openLoop;
     QTimer::singleShot(120, &openLoop, &QEventLoop::quit);
     openLoop.exec();
@@ -334,7 +589,24 @@ int main(int argc, char **argv)
     std::weak_ptr<int> delayedWeak = delayedMarker;
     AsyncRuntime::schedule(std::chrono::seconds(30), [delayedMarker] {});
     delayedMarker.reset();
+#ifndef Q_OS_WIN
+    QTemporaryDir streamFixture;
+    CHECK(streamFixture.isValid());
+    QFile streamExecutable(streamFixture.filePath("streamlink"));
+    CHECK(streamExecutable.open(QIODevice::WriteOnly));
+    CHECK(streamExecutable.write("#!/bin/sh\nexec sleep 30\n") > 0);
+    streamExecutable.close();
+    CHECK(streamExecutable.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    settings.streamlinkUseCustomPath = true;
+    settings.streamlinkPath = streamFixture.path();
+    openStreamlink("https://example.invalid/fixture", "best");
+    QPointer<QProcess> activeStream = window->findChild<QProcess *>("ChatterinoStreamlink");
+    CHECK(activeStream && activeStream->waitForStarted(2000));
+#endif
     app.aboutToQuit();
+#ifndef Q_OS_WIN
+    CHECK(activeStream.isNull());
+#endif
     CHECK(delayedWeak.expired());
     CHECK(guard.isNull());
     settings.requestSave();

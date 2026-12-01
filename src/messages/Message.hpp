@@ -69,8 +69,9 @@ struct Message {
     };
     std::optional<std::vector<EmoteSpan>> emoteSpans;
 
-    // TODO: This field is used ambiguously, it could use a comment or a name change to
-    // clarify the intent of the field
+    // Provider login used for account links, commands and identity matching.
+    // For moderation events this is the actor; timeoutUser is the target.
+    // displayName and localizedName are presentation fields.
     QString loginName;
     QString displayName;
     QString localizedName;
@@ -82,6 +83,8 @@ struct Message {
 
     /// List of Twitch badges associated with this message
     std::vector<TwitchBadge> twitchBadges;
+    // Only populated for shared chat; roles exported for the receiving room.
+    std::optional<std::vector<TwitchBadge>> receivingRoomBadges;
 
     /// Map of extra data associated with each Twitch badge
     std::unordered_map<QString, QString> twitchBadgeInfos;

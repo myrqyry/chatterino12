@@ -24,6 +24,7 @@
 #include "providers/twitch/TwitchBadge.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
+#include "util/EmoteVisibility.hpp"
 #include "util/BoostJsonWrap.hpp"
 #include "util/FormatTime.hpp"
 #include "util/Helpers.hpp"
@@ -37,43 +38,47 @@ using namespace Qt::Literals;
 EmotePtr lookupEmote(const KickChannel &channel, uint64_t senderID,
                      QStringView word)
 {
-    EmoteName wordStr{word.toString()};  // FIXME: don't do this...
+    const EmoteName wordStr{word.toString()};
     const auto *globalFfzEmotes = getApp()->getFfzEmotes();
     const auto *globalBttvEmotes = getApp()->getBttvEmotes();
     const auto *globalSeventvEmotes = getApp()->getSeventvEmotes();
 
+    const auto rules = getSettings()->ignoredEmoteCodes.getValue();
+    auto visible = [&](QStringView provider, const EmotePtr &resolved) {
+        return isIgnoredEmoteCode(rules, provider, word) ? EmotePtr{} : resolved;
+    };
     EmotePtr emote;
 
     emote = getApp()->getSeventvPersonalEmotes()->getEmoteForKickUser(senderID,
                                                                       wordStr);
     if (emote)
     {
-        return emote;
+        return visible(u"7tv", emote);
     }
 
     emote = channel.seventvEmote(wordStr);
     if (emote)
     {
-        return emote;
+        return visible(u"7tv", emote);
     }
 
     emote = globalFfzEmotes->emote(wordStr).value_or(std::move(emote));
     if (emote)
     {
-        return emote;
+        return visible(u"ffz", emote);
     }
 
     emote = globalBttvEmotes->emote(wordStr).value_or(std::move(emote));
     if (emote)
     {
-        return emote;
+        return visible(u"bttv", emote);
     }
 
     emote =
         globalSeventvEmotes->globalEmote(wordStr).value_or(std::move(emote));
     if (emote)
     {
-        return emote;
+        return visible(u"7tv", emote);
     }
 
     return emote;
@@ -157,10 +162,14 @@ bool tryAppendKickEmoteText(KickMessageBuilder &builder, QString &messageText,
     }
 
     auto emoteName = text.sliced(secondColon + 1, endBrace - secondColon - 1);
-    builder.emplace<EmoteElement>(KickEmotes::emoteForID(emoteID, emoteName),
-                                  MessageElementFlag::Emote,
-                                  builder.textColor());
-    builder.recordEmoteSpan(messageText.size(),emoteName.size());
+    if (isIgnoredEmoteCode(getSettings()->ignoredEmoteCodes.getValue(), u"kick", emoteName))
+        builder.emplace<TextElement>(emoteName.toString(), MessageElementFlag::Text, builder.textColor());
+    else
+    {
+        builder.emplace<EmoteElement>(KickEmotes::emoteForID(emoteID, emoteName),
+                                      MessageElementFlag::Emote, builder.textColor());
+        builder.recordEmoteSpan(messageText.size(), emoteName.size());
+    }
     messageText.append(emoteName);
 
     text = text.sliced(endBrace + 1);
@@ -242,12 +251,13 @@ void checkThreadSubscription(const QString &senderLogin,
     }
 }
 
-// FIXME: this is 🍝
 void appendReply(KickMessageBuilder &builder, BoostJsonObject metadata)
 {
     auto originalMessage = metadata["original_message"].toObject();
     auto originalSender = metadata["original_sender"]["username"].toQString();
     auto originalMessageID = originalMessage["id"].toQString();
+    if (originalMessageID.isEmpty() || originalSender.isEmpty())
+        return;
     auto [thread, replyParent] =
         builder.channel()->getOrCreateThread(originalMessageID);
     if (thread)
@@ -286,7 +296,7 @@ void appendReply(KickMessageBuilder &builder, BoostJsonObject metadata)
             replyParent ? replyParent->usernameColor : QColor{},
             FontStyle::ChatMediumSmall)
         ->setLink({Link::UserInfo,
-                   replyParent ? replyParent->displayName : usernameText});
+                   replyParent ? replyParent->loginName : originalSender});
 
     MessageColor color = MessageColor::Text;
     if (replyParent && replyParent->flags.has(MessageFlag::Action))
@@ -409,11 +419,12 @@ void appendKickBadges(KickMessageBuilder &builder, BoostJsonArray badgesArr)
 
 void appendKickV2Badges(KickMessageBuilder &builder, BoostJsonArray badges)
 {
-    // FIXME: respect order
+    // Preserve the provider array order when selecting badges for display.
     for (auto badgeObj : badges)
     {
         bool selected = badgeObj["selected"].toBool();
-        if (!selected)
+        if (!selected || badgeObj["name"].toQString().isEmpty() ||
+            badgeObj["image_url"].toQString().isEmpty())
         {
             continue;
         }

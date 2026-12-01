@@ -58,6 +58,13 @@ enum class DebugObject : size_t {
     SeventvPaints,
     SeventvPaintAssignments,
 
+    SettingsSave,
+    SettingsSaveError,
+    SettingsSaveSkipped,
+    WindowLayoutSave,
+    WindowLayoutSaveError,
+    WindowLayoutSaveQueued,
+
     Count,
 };
 
@@ -100,6 +107,12 @@ constexpr magic_enum::customize::customize_t
         case chatterino::DebugObject::MessageLayoutElement:
         case chatterino::DebugObject::MessageThread:
         case chatterino::DebugObject::Message:
+        case DebugObject::SettingsSave:
+        case DebugObject::SettingsSaveError:
+        case DebugObject::SettingsSaveSkipped:
+        case DebugObject::WindowLayoutSave:
+        case DebugObject::WindowLayoutSaveError:
+        case DebugObject::WindowLayoutSaveQueued:
         default:
             return default_tag;
 

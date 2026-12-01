@@ -22,6 +22,7 @@
 #include "debug/Benchmark.hpp"
 #include "pajlada/settings/signalargs.hpp"
 #include "util/Backup.hpp"
+#include "util/DebugCount.hpp"
 #include "util/WindowsHelper.hpp"
 
 #include <pajlada/signals/scoped-connection.hpp>
@@ -1186,10 +1187,19 @@ pajlada::Settings::SettingManager::SaveResult Settings::requestSave() const
 {
     if (this->disableSaving)
     {
+        DebugCount::increase(DebugObject::SettingsSaveSkipped);
         return pajlada::Settings::SettingManager::SaveResult::Skipped;
     }
 
-    return pajlada::Settings::SettingManager::gSave();
+    const auto result = pajlada::Settings::SettingManager::gSave();
+    using Result = pajlada::Settings::SettingManager::SaveResult;
+    switch (result)
+    {
+        case Result::Success: DebugCount::increase(DebugObject::SettingsSave); break;
+        case Result::Failed: DebugCount::increase(DebugObject::SettingsSaveError); break;
+        case Result::Skipped: DebugCount::increase(DebugObject::SettingsSaveSkipped); break;
+    }
+    return result;
 }
 
 void Settings::saveSnapshot()

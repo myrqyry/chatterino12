@@ -45,6 +45,7 @@ void Model::updateRow(const AnyHighlight &highlight,
 
         QFont f;
         f.setStrikeOut(true);
+        f.setItalic(hasUserDefinedName(highlight));
         row[Column::Name]->setData(f, Qt::FontRole);
 
         row[Column::Enabled]->setData("Error", Qt::EditRole);
@@ -55,6 +56,7 @@ void Model::updateRow(const AnyHighlight &highlight,
         row[Column::Enabled]->setData(QString{}, Qt::ToolTipRole);
 
         QFont f;
+        f.setItalic(hasUserDefinedName(highlight));
         row[Column::Name]->setData(f, Qt::FontRole);
 
         if (enabled)
@@ -93,43 +95,8 @@ void Model::updateRow(const AnyHighlight &highlight,
 
     row[Column::Name]->setData(getIcon(highlight), Qt::DecorationRole);
 
-    /*
-    if (const auto *h = std::get_if<BadgeHighlight>(&highlight))
-    {
-        // TODO: If the badge fails to load, it would be nice if the loading icon could be replaced with an error icon of some kind
-        getApp()->getTwitchBadges()->getBadgeIcon(
-            h->getBadgeName(),
-            [model = QPointer(this), id = h->getID()](
-                const QString &name, const std::shared_ptr<QIcon> &icon) {
-                NOTE!!!!!!!!! This code doesn't work, it can override highlights that come after it.
-                (void)name;  // unused
-
-                runInGuiThread([model, id, icon] {
-                    if (!model)
-                    {
-                        return;
-                    }
-
-                    auto matches = model->match(
-                        model->index(0, highlights::Model::Column::Enabled),
-                        highlights::Model::ID_ROLE, QVariant::fromValue(id), 1,
-                        Qt::MatchExactly | Qt::MatchWrap);
-                    if (matches.isEmpty())
-                    {
-                        qCWarning(LOG)
-                            << "Attempted to set badge icon for" << id
-                            << "but it is missing. Was it removed?";
-                        return;
-                    }
-                    auto matchingCell = matches.first();
-                    assert(matchingCell.isValid());
-                    auto nameCell = matchingCell.siblingAtColumn(Column::Name);
-                    assert(nameCell.isValid());
-                    model->setData(nameCell, *icon, Qt::DecorationRole);
-                });
-            });
-    }
-    */
+    // Keep the type icon stable: asynchronous badge artwork must not
+    // overwrite a reordered or replaced highlight row.
 
     setStringItem(row[Column::Name], getName(highlight), false);
     setStringItem(row[Column::Sound], "");

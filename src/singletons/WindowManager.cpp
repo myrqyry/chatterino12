@@ -17,6 +17,7 @@
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "util/Backup.hpp"
+#include "util/DebugCount.hpp"
 #include "util/CombinePath.hpp"
 #include "util/FilesystemHelpers.hpp"
 #include "util/MultiChannel.hpp"
@@ -39,6 +40,7 @@
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QPointer>
+#include <QProcess>
 #include <QSaveFile>
 #include <QScreen>
 
@@ -181,6 +183,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->forceLayoutChannelViewsListener.add(
         settings.removeSpacesBetweenEmotes);
     this->forceLayoutChannelViewsListener.add(settings.emoteScale);
+    this->forceLayoutChannelViewsListener.add(settings.gigantifiedEmoteScale);
     this->forceLayoutChannelViewsListener.add(settings.twitchGifScale);
     this->forceLayoutChannelViewsListener.add(
         settings.hideMessageTimestampsWhenLive);
@@ -380,10 +383,8 @@ Window &WindowManager::createWindow(WindowType type,
             return args.parent;
         }
 
-        // FIXME: On Windows, parenting popup windows causes unwanted behavior (see
-        //        https://github.com/Chatterino/chatterino2/issues/4179 for discussion). Ideally, we
-        //        would use a different solution rather than relying on OS-specific code but this is
-        //        the low-effort fix for now.
+        // Preserve independent native Windows popup ownership (upstream #4179).
+        // Other platforms require the parent for window-manager behavior.
 #ifndef Q_OS_WIN
         if (type == WindowType::Popup)
         {
@@ -557,7 +558,8 @@ void WindowManager::initialize()
         this->mainWindow_ = &this->createWindow(WindowType::Main, {});
         this->mainWindow_->getNotebook().addPage(true);
 
-        // TODO: don't create main window if it's a frameless embed
+        // The optional standalone frameless mode still uses the main
+        // window as its layout owner; the OBS dock is not this mode.
         if (this->appArgs.isFramelessEmbed)
         {
             this->mainWindow_->hide();
@@ -669,17 +671,19 @@ void WindowManager::save()
                 return;
             }
 
-            file.write(document.toJson(QJsonDocument::Indented));
-            if (!file.commit() || file.error() != QFile::NoError)
+            const auto bytes = document.toJson(QJsonDocument::Indented);
+            if (file.write(bytes) != bytes.size() ||
+                !file.commit() || file.error() != QFile::NoError)
             {
                 ec = std::make_error_code(std::errc::io_error);
             }
         },
         ec);
 
+    DebugCount::increase(ec ? DebugObject::WindowLayoutSaveError
+                            : DebugObject::WindowLayoutSave);
     if (ec)
     {
-        // TODO(Qt 6.5): drop fromStdString
         qCWarning(chatterinoWindowmanager)
             << "Failed to save windowlayout"
             << QString::fromStdString(ec.message());
@@ -700,6 +704,7 @@ void WindowManager::queueSave()
 {
     using namespace std::chrono_literals;
 
+    DebugCount::increase(DebugObject::WindowLayoutSaveQueued);
     this->saveTimer->start(10s);
 }
 
@@ -779,6 +784,8 @@ void WindowManager::encodeTab(SplitContainer *tab, bool isSelected,
     // highlighting on new messages
     obj.insert("highlightsEnabled", tab->getTab()->hasHighlightsEnabled());
 
+    obj.insert("alwaysShow", tab->getTab()->alwaysShow());
+
     // splits
     obj.insert("splits2", std::visit(
                               [](auto &&it) {
@@ -817,6 +824,22 @@ void WindowManager::destroyEmbeddedWindows()
         if (window && window != this->mainWindow_)
         {
             delete window.data();
+        }
+    }
+    if (this->mainWindow_)
+    {
+        for (auto *process : this->mainWindow_->findChildren<QProcess *>(
+                 "ChatterinoStreamlink", Qt::FindDirectChildrenOnly))
+        {
+            // A running player belongs to this embedded instance. Prevent
+            // its termination signals from creating dialogs during unload.
+            QObject::disconnect(process, nullptr, process, nullptr);
+            if (process->state() != QProcess::NotRunning)
+            {
+                process->kill();
+                process->waitForFinished(1000);
+            }
+            delete process;
         }
     }
     delete this->mainWindow_;
@@ -931,6 +954,8 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
 
             // highlighting on new messages
             page->getTab()->setHighlightsEnabled(tab.highlightsEnabled_);
+
+            page->getTab()->setAlwaysShow(tab.alwaysShow_);
 
             if (tab.rootNode_)
             {

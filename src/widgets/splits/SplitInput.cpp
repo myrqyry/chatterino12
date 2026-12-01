@@ -684,6 +684,14 @@ int SplitInput::scaledMaxHeight() const
 void SplitInput::addShortcuts()
 {
     HotkeyController::HotkeyMap actions{
+        {"cancelReply",
+         [this](const std::vector<QString> &) -> QString {
+             if (this->replyTarget_ != nullptr)
+             {
+                 this->setReply(nullptr, {});
+             }
+             return {};
+         }},
         {"cursorToStart",
          [this](const std::vector<QString> &arguments) -> QString {
              this->stopHistorySearchIfNecessary();
@@ -769,6 +777,29 @@ void SplitInput::addShortcuts()
          [this](const std::vector<QString> &arguments) -> QString {
              this->stopHistorySearchIfNecessary();
              return this->handleSendMessage(arguments);
+         }},
+        {"selectReplyTarget",
+         [this](const std::vector<QString> &arguments) -> QString {
+             if (arguments.size() != 1)
+             {
+                 return "selectReplyTarget action requires one argument: "
+                        "older or newer";
+             }
+             if (arguments[0] == "older")
+             {
+                 this->channelView_->navigateReplyTarget(
+                     this->replyTarget_, ReplyTargetDirection::Older);
+             }
+             else if (arguments[0] == "newer")
+             {
+                 this->channelView_->navigateReplyTarget(
+                     this->replyTarget_, ReplyTargetDirection::Newer);
+             }
+             else
+             {
+                 return "Unknown reply target direction. Use older or newer";
+             }
+             return {};
          }},
         {"previousMessage",
          [this](const std::vector<QString> &arguments) -> QString {
@@ -869,8 +900,7 @@ void SplitInput::addShortcuts()
          }},
         {"copy",
          [this](const std::vector<QString> &arguments) -> QString {
-             // XXX: this action is unused at the moment, a qt standard shortcut is used instead
-             if (arguments.empty())
+             if (arguments.size() != 1)
              {
                  return "copy action takes only one argument: the source "
                         "of the copy \"split\", \"input\" or "
@@ -895,6 +925,10 @@ void SplitInput::addShortcuts()
              {
                  const auto &cursor = this->ui_.textEdit->textCursor();
                  copyFromSplit = !cursor.hasSelection();
+             }
+             else
+             {
+                 return "Unknown copy source; use split, splitInput, or auto.";
              }
 
              if (copyFromSplit)
@@ -952,6 +986,16 @@ void SplitInput::addShortcuts()
          }},
     };
 
+    if (!this->enableInlineReplying_)
+    {
+        // Disable the hotkey if inline replying is not enabled (i.e. reply popups)
+        // The reply thread popup uses the `Popup windows -> Close` hotkey already,
+        // and clearing its reply target would leave it open but make subsequent
+        // messages send outside the thread
+        actions["cancelReply"] = nullptr;
+        actions["selectReplyTarget"] = nullptr;
+    }
+
     this->shortcuts_ = getApp()->getHotkeys()->shortcutsForCategory(
         HotkeyCategory::SplitInput, actions, this->parentWidget());
 }
@@ -995,13 +1039,11 @@ void SplitInput::installTextEditEvents()
                 }
             }
 
-            // One of the last remaining of it's kind, the copy shortcut.
-            // For some bizarre reason Qt doesn't want this key be rebound.
-            // TODO(Mm2PL): Revisit in Qt6, maybe something changed?
-            if ((event->key() == Qt::Key_C || event->key() == Qt::Key_Insert) &&
-                event->modifiers() == Qt::ControlModifier)
+            // Prefer the draft's own selection; otherwise copy chat text.
+            if (event->matches(QKeySequence::Copy))
             {
-                if (this->channelView_->hasSelection())
+                if (!this->ui_.textEdit->textCursor().hasSelection() &&
+                    this->channelView_->hasSelection())
                 {
                     this->channelView_->copySelectedText();
                     event->accept();
@@ -1724,6 +1766,8 @@ void SplitInput::clearReplyTarget()
 {
     this->ui_.textEdit->setIgnoredCompletionPrefix({});
     this->replyTarget_.reset();
+    this->replyChannel_.reset();
+    this->channelView_->clearReplyNavigationTarget();
     this->ui_.replyMessage->clearMessage();
     this->ui_.vbox->setSpacing(0);
     if (!this->isHidden())
@@ -1782,7 +1826,7 @@ void SplitInput::updateTextEditPalette()
 {
     QPalette p;
 
-    // Placeholder text color
+    // Draft hint color
     p.setColor(QPalette::PlaceholderText,
                this->theme->messages.textColors.chatPlaceholder);
 

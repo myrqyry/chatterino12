@@ -280,9 +280,12 @@ void Window::addCustomTitlebarButtons()
 
     // streamer mode
     this->streamerModeTitlebarIcon_ =
-        this->addTitleBarButton<PixmapButton>([this] {
+        this->addTitleBarButton<SvgButton>([this] {
             getApp()->getWindows()->showSettingsDialog(
                 this, SettingsDialogPreference::StreamerMode);
+        }, SvgButton::Src{
+            .dark = ":/chatterino7/buttons/streamerModeEnabledDark.svg",
+            .light = ":/chatterino7/buttons/streamerModeEnabledLight.svg",
         });
     QObject::connect(getApp()->getStreamerMode(), &IStreamerMode::changed, this,
                      &Window::updateStreamerModeIcon);
@@ -302,16 +305,10 @@ void Window::updateStreamerModeIcon()
     }
 #ifdef Q_OS_WIN
     assert(this->getType() == WindowType::Main);
-    if (getTheme()->isLightTheme())
-    {
-        this->streamerModeTitlebarIcon_->setPixmap(
-            getResources().buttons.streamerModeEnabledLight);
-    }
+    if (this->theme->isHostTheme())
+        this->streamerModeTitlebarIcon_->setColor(this->theme->window.text);
     else
-    {
-        this->streamerModeTitlebarIcon_->setPixmap(
-            getResources().buttons.streamerModeEnabledDark);
-    }
+        this->streamerModeTitlebarIcon_->setColor(std::nullopt);
     this->streamerModeTitlebarIcon_->setVisible(
         getApp()->getStreamerMode()->isEnabled());
 #else

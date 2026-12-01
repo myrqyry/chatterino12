@@ -269,6 +269,7 @@ private:
         bool hasBits = false;
         bool bitsStacked = false;
         int bitsLeft = 0;
+        bool gigantifiedEmote = false;
         EmotePtr cheerArtwork;
         int cheerBits=0;
     };

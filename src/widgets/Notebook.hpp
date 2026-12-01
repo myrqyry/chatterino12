@@ -24,6 +24,7 @@ namespace chatterino {
 
 class Button;
 class PixmapButton;
+class SvgButton;
 class Window;
 class DrawnButton;
 class NotebookTab;
@@ -309,7 +310,7 @@ private:
     pajlada::Signals::SignalHolder signalHolder_;
 
     // Main window on Windows has basically a duplicate of this in Window
-    PixmapButton *streamerModeIcon_{};
+    SvgButton *streamerModeIcon_{};
     void updateStreamerModeIcon();
 
     void setLockNotebookLayout(bool value) override;

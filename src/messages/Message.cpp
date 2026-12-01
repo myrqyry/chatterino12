@@ -62,6 +62,7 @@ std::shared_ptr<Message> Message::clone() const
     cloned->usernameColor = this->usernameColor;
     cloned->timestamp = this->timestamp;
     cloned->twitchBadges = this->twitchBadges;
+    cloned->receivingRoomBadges = this->receivingRoomBadges;
     cloned->twitchBadgeInfos = this->twitchBadgeInfos;
     cloned->externalBadges = this->externalBadges;
     cloned->highlightColor = this->highlightColor;

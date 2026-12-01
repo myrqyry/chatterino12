@@ -128,9 +128,7 @@ NotebookTab::NotebookTab(Notebook *notebook)
         this->showRenameDialog();
     });
 
-    // XXX: this doesn't update after changing hotkeys
-
-    this->menu_.addAction("Close Tab",
+    auto *closeTabAction = this->menu_.addAction("Close Tab",
                           getApp()->getHotkeys()->getDisplaySequence(
                               HotkeyCategory::Window, "removeTab"),
                           [this]() {
@@ -147,7 +145,7 @@ NotebookTab::NotebookTab(Notebook *notebook)
         },
         this->signalHolder_);
 
-    this->menu_.addAction(
+    auto *popupTabAction = this->menu_.addAction(
         "Popup Tab",
         getApp()->getHotkeys()->getDisplaySequence(HotkeyCategory::Window,
                                                    "popup", {{"window"}}),
@@ -156,6 +154,16 @@ NotebookTab::NotebookTab(Notebook *notebook)
             {
                 container->popup();
             }
+        });
+
+    this->managedConnections_.managedConnect(
+        getApp()->getHotkeys()->onItemsUpdated,
+        [closeTabAction, popupTabAction] {
+            auto *hotkeys = getApp()->getHotkeys();
+            closeTabAction->setShortcut(hotkeys->getDisplaySequence(
+                HotkeyCategory::Window, "removeTab"));
+            popupTabAction->setShortcut(hotkeys->getDisplaySequence(
+                HotkeyCategory::Window, "popup", {{"window"}}));
         });
 
     this->menu_.addAction("Duplicate Tab", [this]() {
@@ -171,6 +179,22 @@ NotebookTab::NotebookTab(Notebook *notebook)
                          this->highlightEnabled_ = checked;
                      });
     this->menu_.addAction(this->highlightNewMessagesAction_);
+
+    this->alwaysShowAction_ =
+        new QAction("Show tab while offline", &this->menu_);
+    this->alwaysShowAction_->setToolTip("Show the tab while offline even if "
+                                        "\"Only show live tabs\" is selected");
+    this->alwaysShowAction_->setCheckable(true);
+    this->alwaysShowAction_->setChecked(this->alwaysShow_);
+    QObject::connect(this->alwaysShowAction_, &QAction::triggered,
+                     [this](bool checked) {
+                         this->alwaysShow_ = checked;
+                         this->notebook_->refresh();
+                         getApp()->getWindows()->queueSave();
+                     });
+    this->menu_.addAction(this->alwaysShowAction_);
+
+    this->menu_.setToolTipsVisible(true);
 
     this->menu_.addSeparator();
 
@@ -856,6 +880,17 @@ void NotebookTab::setHighlightsEnabled(const bool &newVal)
 bool NotebookTab::hasHighlightsEnabled() const
 {
     return this->highlightEnabled_;
+}
+
+void NotebookTab::setAlwaysShow(bool newVal)
+{
+    this->alwaysShowAction_->setChecked(newVal);
+    this->alwaysShow_ = newVal;
+}
+
+bool NotebookTab::alwaysShow() const
+{
+    return this->alwaysShow_;
 }
 
 QRect NotebookTab::getDesiredRect() const

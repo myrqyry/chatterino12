@@ -191,6 +191,35 @@ int main(int argc,char **argv)
     }
     {
         auto channel=std::make_shared<TwitchChannel>("span_room");
+        // IRC history is still displayable, but not a fresh notification.
+        std::unique_ptr<Communi::IrcMessage> historyIrc(Communi::IrcMessage::fromData(
+            "@id=history-check;user-id=42;display-name=Viewer;historical=1 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :old message",nullptr));
+        auto [history, historyAlert] = MessageBuilder::makeIrcMessage(channel.get(),historyIrc.get(),{},QString("old message"),0);
+        CHECK(history && history->flags.has(MessageFlag::DoNotTriggerNotification));
+        CHECK(historyAlert.sound.isEmpty() && !historyAlert.windowAlert);
+        // Source/receiving room mismatch also identifies a mirrored notice.
+        std::unique_ptr<Communi::IrcMessage> mirroredNotice(Communi::IrcMessage::fromData(
+            "@id=mirror-notice;user-id=42;display-name=Viewer;msg-id=announcement;room-id=111;source-room-id=222 :viewer!viewer@viewer.tmi.twitch.tv USERNOTICE #span_room :hello",nullptr));
+        auto [notice, noticeAlert] = MessageBuilder::makeSystemMessageWithUser(
+            "Viewer announced hello", "viewer", "Viewer", MessageColor::System,
+            QTime::currentTime(), *mirroredNotice, channel.get());
+        CHECK(notice && notice->flags.has(MessageFlag::SharedMessage));
+        std::unique_ptr<Communi::IrcMessage> modiversary(Communi::IrcMessage::fromData(
+            "@id=modiversary;user-id=42;display-name=Viewer;msg-id=modiversary;room-id=111 :viewer!viewer@viewer.tmi.twitch.tv USERNOTICE #span_room :hello",nullptr));
+        auto [milestone, milestoneAlert] = MessageBuilder::makeSystemMessageWithUser(
+            "Viewer celebrated moderation", "viewer", "Viewer", MessageColor::System,
+            QTime::currentTime(), *modiversary, channel.get());
+        CHECK(milestone && !milestone->flags.has(MessageFlag::WatchStreak));
+        CHECK(milestone->flags.has(MessageFlag::UncategorizedNotification));
+        // A destination moderator can have no deprecated user-type field.
+        std::unique_ptr<Communi::IrcMessage> modIrc(Communi::IrcMessage::fromData(
+            "@id=mod-check;user-id=42;display-name=Viewer;room-id=111;badges=moderator/1;mod=1 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :hello",nullptr));
+        auto [modMessage, modAlert] = MessageBuilder::makeIrcMessage(
+            channel.get(),modIrc.get(),{},QString("hello"),0);
+        CHECK(modMessage);
+        CHECK(std::ranges::none_of(modMessage->elements, [](const auto &e) {
+            return dynamic_cast<TwitchModerationElement *>(e.get()) != nullptr;
+        }));
         QString content=QString::fromUtf8("Kappa 😀 Kappa!");
         std::unique_ptr<Communi::IrcMessage> irc(Communi::IrcMessage::fromData(
             "@id=span-twitch;user-id=42;display-name=Viewer;emotes=25:8-12 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :"+content.toUtf8(),nullptr));
@@ -204,6 +233,29 @@ int main(int argc,char **argv)
         CHECK(parts[1].toObject()["emote"].toObject()["id"].toString()=="25");
         CHECK(parts[2].toObject()["text"].toString()=="!");
         CHECK(obschat::fragments(*msg->clone())==parts);
+        QString bigText="Kappa Kappa!";
+        std::unique_ptr<Communi::IrcMessage> bigIrc(Communi::IrcMessage::fromData(
+            "@id=big-twitch;user-id=42;display-name=Viewer;msg-id=gigantified-emote-message;emotes=25:0-4,6-10 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :Kappa Kappa!",nullptr));
+        auto [big,ba]=MessageBuilder::makeIrcMessage(channel.get(),bigIrc.get(),{},bigText,0);
+        CHECK(big);
+        auto bigParts=obschat::fragments(*big);
+        CHECK(bigParts.size()==4);
+        CHECK(!bigParts[0].toObject()["gigantified"].toBool());
+        const bool bigLast=bigParts[2].toObject()["gigantified"].toBool();
+        CHECK(bigParts[3].toObject()["text"].toString()=="!");
+        CHECK(obschat::fragments(*big->clone())==bigParts);
+        std::unique_ptr<Communi::IrcMessage> sharedIrc(Communi::IrcMessage::fromData(
+            "@id=shared-badge;user-id=42;display-name=Viewer;room-id=111;source-room-id=222;source-id=source-badge;badges=vip/1;source-badges=moderator/1,subscriber/3 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #span_room :hello",nullptr));
+        auto [shared,sa]=MessageBuilder::makeIrcMessage(channel.get(),sharedIrc.get(),{},QString("hello"),0);
+        CHECK(shared && shared->flags.has(MessageFlag::SharedMessage));
+        auto hasBadge=[&](const QString &key){return std::ranges::any_of(shared->twitchBadges,[&](const auto &badge){return badge.key_==key;});};
+        CHECK(hasBadge("moderator") && hasBadge("vip") && !hasBadge("subscriber"));
+        auto sharedUser=obschat::messageEvent("twitch","span_room",*shared,{}).value("user").toObject();
+        const auto roles=sharedUser.value("roles").toArray();
+        const bool scopedRoles=roles.contains("vip") && !roles.contains("moderator");
+        std::cout<<"Upstream parser regression bigLast="<<bigLast<<" scopedRoles="<<scopedRoles<<std::endl;
+        CHECK(bigLast && scopedRoles);
+
         settings.showTwitchGifs=true;
         QString gifText="hi GIF!";
         std::unique_ptr<Communi::IrcMessage> gifIrc(Communi::IrcMessage::fromData(
@@ -241,6 +293,32 @@ int main(int argc,char **argv)
         CHECK(kp[1].toObject()["emote"].toObject()["id"].toString()=="25");
         CHECK(kp[2].toObject()["text"].toString()=="!");
         CHECK(kp[3].toObject()["emote"].toObject()["id"].toString()=="26");
+        const auto savedRules = getSettings()->ignoredEmoteCodes.getValue();
+        getSettings()->ignoredEmoteCodes = QString("twitch:Kappa");
+        auto [hiddenTwitch, ignoredAlert] = MessageBuilder::makeIrcMessage(channel.get(), irc.get(), {}, content, 0);
+        CHECK(hiddenTwitch);
+        auto hiddenParts = obschat::fragments(*hiddenTwitch);
+        CHECK(hiddenParts.size() == 1 && hiddenParts[0].toObject()["text"].toString() == content);
+        auto [unchangedKick, unusedKickAlert] = KickMessageBuilder::makeChatMessage(kick.get(), BoostJsonObject(payload.as_object()));
+        CHECK(unchangedKick && obschat::fragments(*unchangedKick) == kp);
+        getSettings()->ignoredEmoteCodes = QString("Kappa");
+        auto [hiddenKick, ignoredKickAlert] = KickMessageBuilder::makeChatMessage(kick.get(), BoostJsonObject(payload.as_object()));
+        CHECK(hiddenKick);
+        const auto hiddenKickParts = obschat::fragments(*hiddenKick);
+        CHECK(hiddenKickParts.size() == 1 && hiddenKickParts[0].toObject()["text"].toString() == km->messageText);
+        getSettings()->ignoredEmoteCodes = savedRules;
+        auto badgePayload = boost::json::parse(R"({"id":"badge-order","content":"test","type":"reply","metadata":{},"created_at":"2026-11-30T12:00:00Z","sender":{"id":42,"username":"Viewer","identity":{"badges_v2":[{"selected":true,"name":"second","image_url":"https://example.invalid/second.png"},{"selected":false,"name":"hidden","image_url":"https://example.invalid/hidden.png"},{"selected":true,"name":"first","image_url":"https://example.invalid/first.png"},{"selected":true,"name":"invalid"}]}}})");
+        auto [badged, badgeAlert] = KickMessageBuilder::makeChatMessage(kick.get(), BoostJsonObject(badgePayload.as_object()));
+        CHECK(badged && !badged->flags.has(MessageFlag::ReplyMessage));
+        QStringList actualBadgeOrder;
+        for (const auto &el : badged->elements)
+            if (auto *badge = dynamic_cast<BadgeElement *>(el.get()); badge && badge->getEmote())
+                actualBadgeOrder << badge->getEmote()->name.string;
+        CHECK(actualBadgeOrder.indexOf("second") >= 0);
+        CHECK(actualBadgeOrder.indexOf("first") > actualBadgeOrder.indexOf("second"));
+        CHECK(!actualBadgeOrder.contains("hidden") && !actualBadgeOrder.contains("invalid"));
+
+
         // Malformed markup must not mask a later valid marker; same-ID
         // renamed emotes retain their current code rather than a stale cache.
         auto malformed=boost::json::parse(R"({"id":"span-kick-bad","content":"[emote:nope:Bad][emote:25:Renamed]","created_at":"2026-11-30T12:00:00Z","sender":{"id":42,"username":"Viewer","identity":{}}})");

@@ -15,7 +15,8 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/Window.hpp"
 
-#include <QErrorMessage>
+#include <QMessageBox>
+#include <memory>
 #include <QFileInfo>
 #include <QProcess>
 #include <QStringBuilder>
@@ -37,31 +38,23 @@ QString getStreamlinkPath()
     return STREAMLINK_BINARY_NAME.toString();
 }
 
-void showStreamlinkNotFoundError()
+void showStreamlinkError(const QString &message, const QByteArray &details = {})
 {
-    static auto *msg = new QErrorMessage;
-    msg->setWindowTitle("Chatterino - streamlink not found");
-
-    if (getSettings()->streamlinkUseCustomPath)
-    {
-        msg->showMessage("Unable to find Streamlink executable\nMake sure "
-                         "your custom path is pointing to the DIRECTORY "
-                         "where the streamlink executable is located");
-    }
-    else
-    {
-        msg->showMessage(
-            "Unable to find Streamlink executable.\nIf you have Streamlink "
-            "installed, you might need to enable the custom path option");
-    }
+    auto *box = new QMessageBox(QMessageBox::Warning, "Streamlink error",
+        message, QMessageBox::Ok, &getApp()->getWindows()->getMainWindow());
+    box->setTextFormat(Qt::PlainText);
+    box->setDetailedText(QString::fromUtf8(details));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
 }
 
-QProcess *createStreamlinkProcess()
+using StreamlinkResult = std::function<void(int, QProcess::ExitStatus, QByteArray)>;
+
+QProcess *createStreamlinkProcess(StreamlinkResult result)
 {
-    auto *p = new QProcess;
-
+    auto *p = new QProcess(&getApp()->getWindows()->getMainWindow());
+    p->setObjectName("ChatterinoStreamlink");
     const auto path = getStreamlinkPath();
-
     if (Version::instance().isFlatpak())
     {
         p->setProgram("flatpak-spawn");
@@ -71,28 +64,28 @@ QProcess *createStreamlinkProcess()
     {
         p->setProgram(path);
     }
-
-    QObject::connect(p, &QProcess::errorOccurred, [=](auto err) {
-        if (err == QProcess::FailedToStart)
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    auto output = std::make_shared<QByteArray>();
+    auto drain = [p, output] {
+        constexpr qsizetype limit = 16384;
+        output->append(p->readAllStandardOutput());
+        if (output->size() > limit)
+            output->remove(0, output->size() - limit);
+    };
+    QObject::connect(p, &QProcess::readyReadStandardOutput, p, drain);
+    QObject::connect(p, &QProcess::errorOccurred, p, [p](auto error) {
+        if (error == QProcess::FailedToStart)
         {
-            showStreamlinkNotFoundError();
+            showStreamlinkError("Unable to start Streamlink. Check its installation and configured directory.");
+            p->deleteLater();
         }
-        else
-        {
-            qCWarning(chatterinoStreamlink) << "Error occurred" << err;
-        }
-
-        p->deleteLater();
     });
-
-    QObject::connect(
-        p,
-        static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(
-            &QProcess::finished),
-        [=](int /*exitCode*/, QProcess::ExitStatus /*exitStatus*/) {
+    QObject::connect(p, &QProcess::finished, p,
+        [p, output, drain, result = std::move(result)](int code, QProcess::ExitStatus status) {
+            drain();
+            result(code, status, *output);
             p->deleteLater();
         });
-
     return p;
 }
 
@@ -103,56 +96,34 @@ namespace chatterino {
 void getStreamQualities(const QString &channelURL,
                         std::function<void(QStringList)> cb)
 {
-    auto *p = createStreamlinkProcess();
-
-    QObject::connect(
-        p,
-        static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(
-            &QProcess::finished),
-        [=](int exitCode, QProcess::ExitStatus /*exitStatus*/) {
-            if (exitCode != 0)
+    auto *p = createStreamlinkProcess([cb = std::move(cb)](
+        int, QProcess::ExitStatus status, QByteArray output) {
+        // The intentionally invalid default quality may exit nonzero even
+        // when Streamlink has successfully enumerated available streams.
+        const auto lines = QString::fromUtf8(output).split('\n');
+        QStringList options;
+        for (const auto &line : lines)
+        {
+            const auto trimmed = line.trimmed();
+            if (!trimmed.startsWith("Available streams: "))
+                continue;
+            for (auto option : trimmed.sliced(19).split(", "))
             {
-                qCWarning(chatterinoStreamlink) << "Got error code" << exitCode;
-                // return;
+                if (option == "best)")
+                    continue;
+                const auto suffix = option.indexOf(" (");
+                if (suffix >= 0)
+                    option.truncate(suffix);
+                option = option.trimmed();
+                if (!option.isEmpty() && !options.contains(option))
+                    options.prepend(option);
             }
-            QString lastLine = QString(p->readAllStandardOutput());
-            lastLine = lastLine.trimmed().split('\n').last().trimmed();
-            if (lastLine.startsWith("Available streams: "))
-            {
-                QStringList options;
-                QStringList split =
-                    lastLine.right(lastLine.length() - 19).split(", ");
-
-                for (auto i = split.length() - 1; i >= 0; i--)
-                {
-                    QString option = split.at(i);
-                    if (option == "best)")
-                    {
-                        // As it turns out, sometimes, one quality option can
-                        // be the best and worst quality at the same time.
-                        // Since we start loop from the end, we can check
-                        // that and act accordingly
-                        option = split.at(--i);
-                        // "900p60 (worst"
-                        options << option.left(option.length() - 7);
-                    }
-                    else if (option.endsWith(" (worst)"))
-                    {
-                        options << option.left(option.length() - 8);
-                    }
-                    else if (option.endsWith(" (best)"))
-                    {
-                        options << option.left(option.length() - 7);
-                    }
-                    else
-                    {
-                        options << option;
-                    }
-                }
-
-                cb(options);
-            }
-        });
+        }
+        if (status == QProcess::NormalExit && !options.isEmpty())
+            cb(options);
+        else
+            showStreamlinkError("Could not retrieve available stream qualities.", output);
+    });
 
     p->setArguments(p->arguments() +
                     QStringList{channelURL, "--default-stream=KKona"});
@@ -163,7 +134,10 @@ void getStreamQualities(const QString &channelURL,
 void openStreamlink(const QString &url, const QString &quality,
                     QStringList extraArguments)
 {
-    auto *proc = createStreamlinkProcess();
+    auto *proc = createStreamlinkProcess([](int code, QProcess::ExitStatus status, QByteArray output) {
+        if (status != QProcess::NormalExit || code != 0)
+            showStreamlinkError("Streamlink exited unsuccessfully.", output);
+    });
     auto arguments = proc->arguments()
                      << std::move(extraArguments) << url << quality;
 
@@ -175,12 +149,7 @@ void openStreamlink(const QString &url, const QString &quality,
     arguments << QProcess::splitCommand(additionalOptions);
 
     proc->setArguments(arguments);
-    bool res = proc->startDetached();
-
-    if (!res)
-    {
-        showStreamlinkNotFoundError();
-    }
+    proc->start();
 }
 
 void openStreamlinkForChannelOrUrl(const QString &channelOrUrl,

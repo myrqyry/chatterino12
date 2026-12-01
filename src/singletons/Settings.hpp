@@ -502,10 +502,12 @@ public:
     BoolSetting animateEmotes = {"/emotes/enableGifAnimations", true};
     BoolSetting enableZeroWidthEmotes = {"/emotes/enableZeroWidthEmotes", true};
     FloatSetting emoteScale = {"/emotes/scale", 1.f};
+    FloatSetting gigantifiedEmoteScale = {"/emotes/gigantifiedScale", 4.F};
     EnumStringSetting<EmoteTooltipScale> emoteTooltipScale = {
         "/emotes/tooltipScale",
         EmoteTooltipScale::Medium,
     };
+    QStringSetting ignoredEmoteCodes = {"/emotes/ignoredCodes", ""};
     BoolSetting showUnlistedSevenTVEmotes = {
         "/emotes/showUnlistedSevenTVEmotes", false};
     /**
@@ -556,12 +558,8 @@ public:
     BoolSetting lowercaseDomains = {"/links/linkLowercase", true};
 
     /// Streamer Mode
-    // TODO: Should these settings be converted to booleans that live outside of
-    // streamer mode?
-    // Something like:
-    //  - "Hide when streamer mode is enabled"
-    //  - "Always hide"
-    //  - "Don't hide"
+    // These settings are scoped to streamer mode. Keep their persisted keys
+    // and independent behavior; general visibility preferences are separate.
     EnumSetting<StreamerModeSetting> enableStreamerMode = {
         "/streamerMode/enabled",
         StreamerModeSetting::DetectStreamingSoftware,
@@ -722,6 +720,7 @@ public:
         "/misc/chatSendProtocol", ChatSendProtocol::Default};
 
     BoolSetting openLinksIncognito = {"/misc/openLinksIncognito", 0};
+    BoolSetting openStreamsIncognito = {"/misc/openStreamsIncognito", true};
 
     EnumSetting<ThumbnailPreviewMode> emotesTooltipPreview = {
         "/misc/emotesTooltipPreview",

@@ -650,14 +650,7 @@ void FollowedChannelsWindow::showContextMenu(QPoint position)
 
     menu->addAction("Open player in &browser", this, [channel] {
         const auto playerUrl = TWITCH_PLAYER_URL.arg(channel);
-        if (getSettings()->openLinksIncognito && supportsIncognitoLinks())
-        {
-            openLinkIncognito(playerUrl);
-        }
-        else
-        {
-            QDesktopServices::openUrl(QUrl(playerUrl));
-        }
+        openStreamUrl(playerUrl);
     });
     menu->addAction("Open in &streamlink", this, [channel] {
         openStreamlinkForChannelOrUrl(channel);

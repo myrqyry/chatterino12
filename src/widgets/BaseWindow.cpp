@@ -275,13 +275,6 @@ BaseWindow::BaseWindow(FlagsEnum<Flags> _flags, QWidget *parent)
 
     this->resize(300, 150);
 
-#ifdef USEWINSDK
-    this->useNextBounds_.setSingleShot(true);
-    QObject::connect(&this->useNextBounds_, &QTimer::timeout, this, [this]() {
-        this->currentBounds_ = this->geometry();
-    });
-#endif
-
     this->themeChangedEvent();
 
     if (this->flags_.has(UseSettingsStylesheet) && !this->theme->isHostTheme())
@@ -317,11 +310,18 @@ void BaseWindow::setInitialBounds(QRect bounds, widgets::BoundsChecking mode)
 
 QRect BaseWindow::getBounds() const
 {
+    if (this->isEmbeddedWidget())
+    {
+        return this->geometry();
+    }
 #ifdef USEWINSDK
-    return this->currentBounds_;
-#else
-    return this->geometry();
+    if (this->hasCustomWindowFrame() && this->currentBounds_.isValid())
+    {
+        return this->currentBounds_;
+    }
 #endif
+    const auto normal = this->normalGeometry();
+    return normal.isValid() ? normal : this->geometry();
 }
 
 float BaseWindow::scale() const
@@ -837,6 +837,7 @@ void BaseWindow::resizeEvent(QResizeEvent *)
 #ifdef USEWINSDK
     this->calcButtonsSizes();
     this->updateRealSize();
+    this->updateCurrentBounds();
 #endif
 }
 
@@ -850,6 +851,9 @@ void BaseWindow::moveEvent(QMoveEvent *event)
     }
 #endif
 
+#ifdef USEWINSDK
+    this->updateCurrentBounds();
+#endif
     BaseWidget::moveEvent(event);
 }
 
@@ -917,11 +921,6 @@ bool BaseWindow::nativeEvent(const QByteArray &eventType, void *message,
             returnValue = this->handleSIZE(msg);
             break;
 
-        case WM_MOVE:
-            returnValue = this->handleMOVE(msg);
-            *result = 0;
-            break;
-
         case WM_NCHITTEST:
             returnValue = this->handleNCHITTEST(msg, result);
             break;
@@ -951,7 +950,11 @@ bool BaseWindow::nativeEvent(const QByteArray &eventType, void *message,
                 globalPos /= this->devicePixelRatio();
                 globalPos = this->mapToGlobal(globalPos);
 
-                // TODO(nerix): use TrackMouseEvent here
+                if (!this->lastEventWasNcMouseMove_)
+                {
+                    TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE | TME_NONCLIENT, msg->hwnd, 0};
+                    ::TrackMouseEvent(&tracking);
+                }
                 this->ui_.titlebarButtons->hover(msg->wParam, globalPos);
                 this->lastEventWasNcMouseMove_ = true;
             }
@@ -1282,18 +1285,6 @@ bool BaseWindow::handleSIZE(MSG *msg)
         }
         else if (this->hasCustomWindowFrame())
         {
-            this->isNotMinimizedOrMaximized_ = msg->wParam == SIZE_RESTORED;
-
-            if (this->isNotMinimizedOrMaximized_)
-            {
-                // Wait for WM_SIZE to be processed by Qt and update the current
-                // bounds afterwards.
-                postToThread([this] {
-                    this->currentBounds_ = this->geometry();
-                });
-            }
-            this->useNextBounds_.stop();
-
             if (msg->wParam == SIZE_MINIMIZED && this->ui_.titlebarButtons)
             {
                 // Windows doesn't send a WM_NCMOUSELEAVE event when clicking
@@ -1312,19 +1303,6 @@ bool BaseWindow::handleSIZE(MSG *msg)
 #else
     return false;
 #endif
-}
-
-bool BaseWindow::handleMOVE(MSG *msg)
-{
-#ifdef USEWINSDK
-    if (this->isNotMinimizedOrMaximized_)
-    {
-        // Wait for WM_SIZE (in case the window was maximized, we don't want to
-        // save the bounds but keep the old ones)
-        this->useNextBounds_.start(10);
-    }
-#endif
-    return false;
 }
 
 bool BaseWindow::handleNCHITTEST(MSG *msg, qintptr *result)
@@ -1518,6 +1496,19 @@ bool BaseWindow::handleNCHITTEST(MSG *msg, qintptr *result)
 }
 
 #ifdef USEWINSDK
+void BaseWindow::updateCurrentBounds()
+{
+    if (this->isEmbeddedWidget())
+    {
+        return;
+    }
+    const auto hwnd = this->safeHWND();
+    if (hwnd && !::IsIconic(*hwnd) && !::IsZoomed(*hwnd))
+    {
+        this->currentBounds_ = this->geometry();
+    }
+}
+
 std::optional<HWND> BaseWindow::safeHWND() const
 {
     if (!this->testAttribute(Qt::WA_WState_Created))

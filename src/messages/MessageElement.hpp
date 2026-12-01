@@ -552,6 +552,9 @@ public:
                         const MessageLayoutContext &ctx) override;
     EmotePtr getEmote() const;
 
+    EmoteElement *setGigantified(bool gigantified);
+    bool isGigantified() const { return this->gigantified_; }
+
     QJsonObject toJson() const override;
     std::string_view type() const override;
     std::unique_ptr<MessageElement> clone() const override;
@@ -566,6 +569,7 @@ private:
     std::unique_ptr<TextElement> textElement_;
     MessageColor textColor_;
     bool usingFallbackColor_ = false;
+    bool gigantified_ = false;
 
     EmotePtr emote_;
 };
@@ -588,6 +592,8 @@ public:
         const MessageColor &textElementColor = MessageColor::Text);
 
     void addEmoteLayer(const Emote &emote);
+    LayeredEmoteElement *setGigantified(bool gigantified) { this->gigantified_ = gigantified; return this; }
+    bool isGigantified() const { return this->gigantified_; }
 
     void addToContainer(MessageLayoutContainer &container,
                         const MessageLayoutContext &ctx) override;
@@ -617,6 +623,7 @@ private:
 
     std::unique_ptr<TextElement> textElement_;
     MessageColor textElementColor_;
+    bool gigantified_ = false;
 };
 
 class BadgeElement : public MessageElement

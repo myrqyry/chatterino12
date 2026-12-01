@@ -26,7 +26,6 @@
 #include "util/CustomPlayer.hpp"
 #include "util/IncognitoBrowser.hpp"
 #include "util/MultiChannel.hpp"
-#include "util/QMagicEnumTagged.hpp"
 #include "util/StreamLink.hpp"
 #include "widgets/ChatterListWidget.hpp"
 #include "widgets/dialogs/SelectChannelDialog.hpp"
@@ -119,7 +118,7 @@ Split::Split(QWidget *parent)
 
     this->input_->ui_.textEdit->installEventFilter(parent);
 
-    // update placeholder text on Twitch account change and channel change
+    // Refresh input hint when the account or channel changes
     this->signalHolder_.managedConnect(
         getApp()->getAccounts()->twitch.currentUserChanged, [this] {
             this->updateInputPlaceholder();
@@ -749,9 +748,7 @@ void Split::updateInputPlaceholder()
         QString placeholderText = [&] {
             if (user->isAnonymous())
             {
-                // FIXME: once we have a proper OAuth for Kick (device auth or similar),
-                // we can update this label to "Log in to send messages...".
-                return QString{};
+                return QString("Chat is read-only while signed out");
             }
             return QString(u"Send message as " % user->username() % u"...");
         }();
@@ -826,15 +823,7 @@ void Split::openChannelInBrowserPlayer(ChannelPtr channel)
 {
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        const auto playerUrl = TWITCH_PLAYER_URL.arg(twitchChannel->getName());
-        if (getSettings()->openLinksIncognito && supportsIncognitoLinks())
-        {
-            openLinkIncognito(playerUrl);
-        }
-        else
-        {
-            QDesktopServices::openUrl(QUrl(playerUrl));
-        }
+        openStreamUrl(TWITCH_PLAYER_URL.arg(twitchChannel->getName()));
     }
 }
 
@@ -883,6 +872,10 @@ ChannelPtr Split::getSelectedChannel() const
 
 void Split::setChannel(IndirectChannel newChannel)
 {
+    if (this->channel_.get() != newChannel.get())
+    {
+        this->input_->setReply(nullptr, {});
+    }
     this->channelSignalHolder_.clear();
     this->input_->setSendWaitStatus("");
 
@@ -1253,12 +1246,11 @@ void Split::openInBrowser()
 
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        QDesktopServices::openUrl("https://www.twitch.tv/" +
-                                  twitchChannel->getName());
+        openStreamUrl("https://www.twitch.tv/" + twitchChannel->getName());
     }
     else if (auto *kc = dynamic_cast<KickChannel *>(channel.get()))
     {
-        QDesktopServices::openUrl("https://kick.com/" + kc->slug());
+        openStreamUrl("https://kick.com/" + kc->slug());
     }
 }
 
@@ -1491,55 +1483,7 @@ SplitDescriptor Split::buildDescriptor() const
     descriptor.filters_ = this->getFilters();
     descriptor.spellCheckOverride = this->checkSpellingOverride();
 
-    auto chan = this->getIndirectChannel();
-    descriptor.type_ =
-        qmagicenum::SerializedName::enumNameString(chan.getType());
-    switch (chan.getType())
-    {
-        case Channel::Type::Twitch:
-        case Channel::Type::Misc:
-            descriptor.channelName_ = chan.get()->getName();
-            break;
-
-        case Channel::Type::Kick: {
-            descriptor.channelName_ = chan.get()->getName();
-            auto *kc = dynamic_cast<KickChannel *>(chan.get().get());
-            if (kc)
-            {
-                descriptor.kickChannelID = kc->channelID();
-                descriptor.kickRoomID = kc->roomID();
-                descriptor.kickUserID = kc->userID();
-            }
-        }
-        break;
-
-        case Channel::Type::Multi: {
-            descriptor.channelName_ = chan.get()->getName();
-            auto *mc = dynamic_cast<MultiChannel *>(chan.get().get());
-            if (mc)
-            {
-                for (const auto &child : mc->channels())
-                {
-                    descriptor.children.emplace_back(child.descriptor());
-                }
-                descriptor.mcIndicator = mc->indicatorMode();
-                descriptor.mcIndex = mc->activeChannelIndex();
-            }
-        }
-        break;
-
-        case Channel::Type::TwitchWhispers:
-        case Channel::Type::TwitchWatching:
-        case Channel::Type::TwitchMentions:
-        case Channel::Type::TwitchLive:
-        case Channel::Type::TwitchAutomod:
-
-        // FIXME: Remove these (#5703)
-        case Channel::Type::None:
-        case Channel::Type::Direct:
-        case Channel::Type::TwitchEnd:
-            break;
-    }
+    descriptor.setChannel(this->getIndirectChannel());
 
     return descriptor;
 }

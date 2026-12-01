@@ -21,7 +21,7 @@ class Settings;
 struct Selection;
 struct Message;
 
-// TODO: Figure out if this could be a subset of Theme instead (e.g. Theme::MessageColors)
+// Per-view colors include local overlay opacity as well as the active theme.
 struct MessageColors {
     QColor channelBackground;
 
@@ -40,13 +40,10 @@ struct MessageColors {
 
     QColor messageSeperator;
 
-    QColor focusedLastMessageLine;
-    QColor unfocusedLastMessageLine;
-
     void applyTheme(Theme *theme, bool isOverlay, int backgroundOpacity);
 };
 
-// TODO: Explore if we can let settings own this
+// A view-owned snapshot of paint preferences; subscriptions follow view lifetime.
 struct MessagePreferences {
     QColor lastMessageColor;
     Qt::BrushStyle lastMessagePattern{};
@@ -69,8 +66,6 @@ struct MessagePaintContext {
 
     // width of the area we have to draw on
     const int canvasWidth{};
-    // whether the painting should be treated as if this view's window is focused
-    const bool isWindowFocused{};
     // whether the painting should be treated as if this view is the special mentions view
     const bool isMentions{};
 

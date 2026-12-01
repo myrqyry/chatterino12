@@ -78,8 +78,7 @@ std::pair<uint64_t, bool> findUnitMultiplierToSec(QStringView view,
     }
     pos--;
 
-    // TODO(QT6): use sliced (more readable)
-    auto unit = view.mid(startIdx, endIdx - startIdx);
+    auto unit = view.sliced(startIdx, endIdx - startIdx);
     if (unit.isEmpty())
     {
         return std::make_pair(0, false);
@@ -191,6 +190,11 @@ QString shortenString(const QString &str, unsigned maxWidth)
 
 QString kFormatNumbers(const int &number)
 {
+    if (number < 1000)
+    {
+        return QString::number(number);
+    }
+
     return QString("%1K").arg(number / 1000);
 }
 

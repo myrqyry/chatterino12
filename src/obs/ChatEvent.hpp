@@ -166,8 +166,13 @@ inline QJsonArray fragments(const Message &m)
             if(!valid||pos!=span.end||!base)continue;
             auto art=artwork(base);if(art.isEmpty())continue;
             appendText(span.start);
-            out.append(QJsonObject{{"type","emote"},{"text",text.mid(span.start,span.end-span.start)},
-                {"emote",art},{"overlays",overlays},{"modifiers",modifiers}});
+            QJsonObject fragment{{"type","emote"},{"text",text.mid(span.start,span.end-span.start)},
+                {"emote",art},{"overlays",overlays},{"modifiers",modifiers}};
+            if (auto *emote=dynamic_cast<const EmoteElement *>(element.get()); emote && emote->isGigantified())
+                fragment["gigantified"]=true;
+            else if(auto *layered=dynamic_cast<const LayeredEmoteElement *>(element.get()); layered && layered->isGigantified())
+                fragment["gigantified"]=true;
+            out.append(fragment);
             offset=span.end;
         }
         appendText(text.size());
@@ -221,8 +226,13 @@ inline QJsonArray fragments(const Message &m)
             }
             if(!complete) continue;
             appendText(match.capturedStart());
-            out.append(QJsonObject{{"type","emote"},{"text",text.mid(offset,end-offset)},
-                        {"emote",art},{"overlays",overlays},{"modifiers",modifiers}});
+            QJsonObject fragment{{"type","emote"},{"text",text.mid(offset,end-offset)},
+                        {"emote",art},{"overlays",overlays},{"modifiers",modifiers}};
+            if(auto *emote=dynamic_cast<const EmoteElement *>(element.get()); emote && emote->isGigantified())
+                fragment["gigantified"]=true;
+            else if(auto *layered=dynamic_cast<const LayeredEmoteElement *>(element.get()); layered && layered->isGigantified())
+                fragment["gigantified"]=true;
+            out.append(fragment);
             offset=end;
             break;
         }
@@ -251,7 +261,8 @@ inline QJsonObject messageEvent(const QString &platform,const QString &channel,
     QJsonArray refs,roles;
     if(platform=="twitch")
     {
-        for(const auto &badge:m.twitchBadges)
+        const auto &roomBadges=m.receivingRoomBadges ? *m.receivingRoomBadges : m.twitchBadges;
+        for(const auto &badge:roomBadges)
         {
             if(badge.key_.isEmpty() || badge.key_.size()>128)continue;
             QJsonObject ref{{"id",badge.key_},{"provider","twitch"},{"version",badge.value_.left(128)}};

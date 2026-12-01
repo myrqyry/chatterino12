@@ -302,7 +302,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         auto settingsSeq = getApp()->getHotkeys()->getDisplaySequence(
             HotkeyCategory::Window, "openSettings");
         QString shortcut = " (no key bound to open them otherwise)";
-        // TODO: maybe prevent the user from locking themselves out of the settings?
+        // OBS always exposes its preferences button and Tools menu entry.
         if (!settingsSeq.isEmpty())
         {
             shortcut = QStringLiteral(" (%1 to show)")
@@ -310,7 +310,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                                QKeySequence::SequenceFormat::NativeText));
         }
 
-        if (!hosted)
+        if (!hosted && !settingsSeq.isEmpty())
             SettingWidget::inverseCheckbox("Show preferences button" + shortcut,
                                            s.hidePreferencesButton)
                 ->addTo(layout);
@@ -694,19 +694,30 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             return fuzzyToFloat(args.value, 1.f);
         });
 
+    layout.addDropdown<float>(
+        "Gigantified emote size", {"1x", "2x", "4x"}, s.gigantifiedEmoteScale,
+        [](auto value) {
+            return QString::number(value) + "x";
+        },
+        [](const auto &args) {
+            return fuzzyToFloat(args.value, 4.F);
+        });
+
     SettingWidget::checkbox("Remove spaces between emotes",
                             s.removeSpacesBetweenEmotes)
         ->setTooltip("When enabled, adjacent emotes will no longer have an "
                      "added space separating them.")
         ->addTo(layout);
 
+    SettingWidget::lineEdit("Render emote codes as text", s.ignoredEmoteCodes)
+        ->setTooltip("Comma-separated codes, optionally qualified by twitch:, kick:, 7tv:, bttv: or ffz:. Case-sensitive; applies to newly received messages.")
+        ->addTo(layout);
+
     SettingWidget::checkbox("Show unlisted 7TV emotes",
                             s.showUnlistedSevenTVEmotes)
         ->addKeywords({"seventv"})
+        ->setTooltip("Show emotes marked unlisted by 7TV in the channel emote set.")
         ->addTo(layout);
-    // TODO: Add a tooltip explaining what an unlisted 7TV emote is
-    // but wait until https://github.com/Chatterino/wiki/pull/255 is resolved,
-    // as an official description from 7TV devs is best
     s.showUnlistedSevenTVEmotes.connect(
         []() {
             getApp()->getTwitch()->forEachChannelAndSpecialChannels(
@@ -1479,7 +1490,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                                "Select a search engine preset");
         presetCombo->setPlaceholderText("Select...");
         presetCombo->setCurrentIndex(-1);
-        // Make placeholder text more visible
+        // Improve contrast of the input hint
         QPalette palette = presetCombo->palette();
         palette.setColor(QPalette::PlaceholderText,
                          QColor(255, 255, 255));  // white
@@ -1536,10 +1547,13 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     layout.addSubtitle("Miscellaneous");
 
-    if (supportsIncognitoLinks())
     {
         SettingWidget::checkbox("Open links in incognito/private mode",
                                 s.openLinksIncognito)
+            ->addTo(layout);
+        SettingWidget::checkbox("Open streams and players in incognito/private mode",
+                                s.openStreamsIncognito)
+            ->conditionallyEnabledBy(s.openLinksIncognito)
             ->addTo(layout);
     }
 
@@ -1776,8 +1790,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             recentmessages::DEFAULT_API_URL.toString())
         ->addTo(layout);
 
-    // TODO: Change phrasing to use better english once we can tag settings, right now it's kept as history instead of historical so that the setting shows up when the user searches for history
-    SettingWidget::intInput("Max number of history messages to load on connect",
+    SettingWidget::intInput("Maximum chat history messages loaded on connect",
                             s.twitchMessageHistoryLimit,
                             {
                                 .min = 10,

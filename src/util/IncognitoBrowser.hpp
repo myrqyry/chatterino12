@@ -16,5 +16,7 @@ namespace chatterino {
 
 bool supportsIncognitoLinks();
 bool openLinkIncognito(const QString &link);
+// Stream links honor the general preference and the stream-specific opt-out.
+void openStreamUrl(const QString &url);
 
 }  // namespace chatterino
