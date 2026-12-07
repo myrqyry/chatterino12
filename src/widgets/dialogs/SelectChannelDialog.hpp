@@ -92,6 +92,7 @@ private:
 
         QLineEdit *kickName;
         QLineEdit *tiktokName;
+        QLineEdit *youtubeName;
 
         QListWidget *multiView;
         QComboBox *multiIndicatorMode;
@@ -100,6 +101,7 @@ private:
         QWidget *twitchPage;
         QWidget *kickPage;
         QWidget *tiktokPage;
+        QWidget *youtubePage;
         QWidget *multiPage;
     } ui_{};
 

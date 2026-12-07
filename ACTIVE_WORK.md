@@ -12,3 +12,24 @@ sending or native bridge export. Controlled packet unit test and
 actual linked dock fixture passed, module build and isolated OBS
 startup/shutdown passed. Chatbus 413 tests and typecheck/build passed.
 Live provider/signing remains unqualified; no specific creator supplied.
+
+## YouTube live — 2026-12-07
+
+Reviewed Moltorino and Mergerino public README and provider directory
+structure as references (native account/API/channel implementations).
+No external fork code copied. Shared previous TikTok native lifecycle
+under PublicLiveChannel with provider-scoped room registry, config,
+status and event validation; explicit YouTube split type, picker,
+read-only input, reconnect, saved layout and open-stream link. Accepts
+HTTPS watch/live/short URL, video ID, UC ID or explicit ASCII @handle.
+Super Chat text includes formatted amount, no-text paid sticker uses
+native system notice. Separate Chatbus youtube-pipe using pinned
+youtube-chat-next public reader; no implicit official API fallback.
+Existing TikTok pipe/config preserved. RED/GREEN parser/pipe tests,
+415 Chatbus tests, typecheck/companion build, native Qt linked fixture
+both providers, isolated OBS module smoke (zero reported leaks)
+passed. Actual built public pipe to @lofigirl received message and
+closed; actual linked native dock with real provider received row.
+No real live TikTok qualification, authenticated send/moderation,
+native YouTube emote/badge artwork or merged multi-provider split
+support. Local YouTube config installed. No push.

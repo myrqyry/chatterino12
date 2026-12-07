@@ -6,13 +6,13 @@
 #include <QTimer>
 
 namespace chatterino {
-class TikTokChannel final : public Channel
+class PublicLiveChannel final : public Channel
 {
 public:
-    static ChannelPtr getOrCreate(const QString &room);
+    static ChannelPtr getOrCreate(const QString &room,Type type=Type::TikTok);
     static void shutdownAll();
-    explicit TikTokChannel(const QString &room);
-    ~TikTokChannel() override;
+    explicit PublicLiveChannel(const QString &room,Type type);
+    ~PublicLiveChannel() override;
     bool isWritable() const override {return false;}
     bool canReconnect() const override {return true;}
     void reconnect() override {stop();connectRoom();}
@@ -28,7 +28,7 @@ private:
     QProcess process_;
     QTimer startup_;
     QByteArray buffer_;
-    QString displayName_,state_;
+    QString displayName_,state_,provider_,label_;
     bool stopping_=false;
 };
 }

@@ -7,6 +7,7 @@
 
 #include "Application.hpp"
 #include "common/Args.hpp"
+#include "providers/chatbus/PublicLivePacket.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
@@ -728,7 +729,7 @@ PinnedMessageWidget *Split::getPinnedBanner() const
 void Split::updateInputPlaceholder()
 {
     auto channel = this->getChannel();
-    this->input_->ui_.textEdit->setReadOnly(channel->getType()==Channel::Type::TikTok);
+    this->input_->ui_.textEdit->setReadOnly(channel->getType()==Channel::Type::TikTok||channel->getType()==Channel::Type::YouTube);
     if (auto *multiChannel = dynamic_cast<MultiChannel *>(channel.get()))
     {
         const auto *active = multiChannel->activeChannel();
@@ -742,6 +743,9 @@ void Split::updateInputPlaceholder()
                 u"Send message in " % active->channel->getName() % u"...");
         }
         return;
+    }
+    if(this->getChannel()->getType()==Channel::Type::YouTube){
+        this->input_->ui_.textEdit->setPlaceholderText("YouTube Live · read-only");return;
     }
     if (this->getChannel()->getType()==Channel::Type::TikTok){
         this->input_->ui_.textEdit->setPlaceholderText("TikTok LIVE · read-only");
@@ -1257,6 +1261,7 @@ void Split::openInBrowser()
     {
         openStreamUrl("https://kick.com/" + kc->slug());
     }
+    else if(channel->getType()==Channel::Type::YouTube)openStreamUrl(publiclive::youtubeRoomUrl(channel->getName()));
     else if(channel->getType()==Channel::Type::TikTok)openStreamUrl("https://www.tiktok.com/@"+channel->getName()+"/live");
 }
 

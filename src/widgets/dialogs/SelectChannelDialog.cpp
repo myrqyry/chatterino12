@@ -8,8 +8,8 @@
 #include "common/Args.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "providers/kick/KickChatServer.hpp"
-#include "providers/tiktok/TikTokChannel.hpp"
-#include "providers/tiktok/TikTokPacket.hpp"
+#include "providers/chatbus/PublicLiveChannel.hpp"
+#include "providers/chatbus/PublicLivePacket.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
@@ -334,6 +334,15 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.tiktokName->setObjectName("tiktokChannelName");
         layout->addWidget(ui.tiktokName);layout->addStretch(1);
         ui.notebook->addPage(ui.tiktokPage,"TikTok");
+        ui.youtubePage=new QWidget;
+        auto *ytLayout=new QVBoxLayout(ui.youtubePage);
+        auto *ytLabel=new QLabel("Public YouTube Live chat (read-only, no API key). Paste a livestream URL, video ID, channel ID or @handle.");
+        ytLabel->setWordWrap(true);ytLayout->addWidget(ytLabel);
+        ui.youtubeName=new QLineEdit;
+        ui.youtubeName->setPlaceholderText("YouTube Live URL or @handle");
+        ui.youtubeName->setObjectName("youtubeChannelName");
+        ytLayout->addWidget(ui.youtubeName);ytLayout->addStretch(1);
+        ui.notebook->addPage(ui.youtubePage,"YouTube");
     }
     // Multi
     {
@@ -422,7 +431,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
 void SelectChannelDialog::ok()
 {
-    if(ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage)&&tiktok::normalizeRoom(ui_.tiktokName->text()).isEmpty()){ui_.tiktokName->setFocus();return;}
+    if(ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage)&&publiclive::normalizeRoom(ui_.tiktokName->text()).isEmpty()){ui_.tiktokName->setFocus();return;}
+    if(ui_.youtubePage&&ui_.notebook->isSelected(ui_.youtubePage)&&publiclive::normalizeYouTubeRoom(ui_.youtubeName->text()).isEmpty()){ui_.youtubeName->setFocus();return;}
     // accept and close
     this->hasSelectedChannel_ = true;
     this->close();
@@ -486,6 +496,9 @@ void SelectChannelDialog::setSelectedChannel(
             this->ui_.notebook->select(this->ui_.kickPage);
         }
         break;
+        case Channel::Type::YouTube:
+            if(ui_.youtubePage){ui_.youtubeName->setText(channel->getName());ui_.notebook->select(ui_.youtubePage);}
+            break;
         case Channel::Type::TikTok:
             if(ui_.tiktokPage){ui_.tiktokName->setText(channel->getName());ui_.notebook->select(ui_.tiktokPage);}
             break;
@@ -523,7 +536,8 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
         return this->selectedChannel_;
     }
 
-    if (ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage))return TikTokChannel::getOrCreate(ui_.tiktokName->text());
+    if(ui_.youtubePage&&ui_.notebook->isSelected(ui_.youtubePage))return PublicLiveChannel::getOrCreate(ui_.youtubeName->text(),Channel::Type::YouTube);
+    if (ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage))return PublicLiveChannel::getOrCreate(ui_.tiktokName->text());
 
     if (this->ui_.notebook->isSelected(this->ui_.kickPage))
     {

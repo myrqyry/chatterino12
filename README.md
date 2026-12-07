@@ -184,3 +184,30 @@ pipe, exact ID moderation, gift display, read-only input, room
 sharing, layout round trip and EOF teardown; isolated OBS startup
 and shutdown passed. Live TikTok network/signing and Windows/macOS
 remain unqualified.
+
+### YouTube Live (local Linux development preview)
+
+Choose **YouTube** in the channel picker and paste a public livestream
+watch/live/short URL, an 11-character video ID, a UC channel ID or an
+explicit @handle. Public read-only live chat uses the separately
+installed Chatbus InnerTube reader, without an API key or account.
+Text chat and Super Chat/Super Sticker notices are rendered in the
+native split. Layouts retain the selected target, equivalent URLs for
+the same ID reuse a connection, and the Reconnect action retries it.
+No additional daemon or browser source is required. TikTok uses the
+same native read-only channel lifecycle with its own provider config.
+
+Build the sibling Chatbus companion with pnpm build:companion and run
+./scripts/configure-youtube-runtime.sh (validates Node 24 and
+youtube-chat-next 3.1.0). Existing TikTok configuration is preserved.
+The public reader depends on unofficial YouTube endpoints; it is not
+the official OAuth transport. Sending, account controls, complete
+moderation, native YouTube emote/badge artwork and mixed-platform
+combined splits are not qualified by this pass. Standalone native
+YouTube and TikTok splits are supported in the OBS dock.
+
+Verified controlled native split tests, actual @lofigirl public
+provider to native dock row, and isolated OBS startup/shutdown.
+Optional real-provider probe in obs-host-window-test uses
+CHATTERINO_TEST_YOUTUBE_ROOM, CHATTERINO_TEST_NODE and
+CHATTERINO_TEST_YOUTUBE_ENTRY. It is not run in offline CI.

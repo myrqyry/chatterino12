@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "providers/tiktok/TikTokPacket.hpp"
+#include "providers/chatbus/PublicLivePacket.hpp"
 #include <iostream>
 #define CHECK(x) do { if (!(x)) { std::cerr << "FAILED: " #x "\n"; return 1; } } while(false)
 int main(){
- using namespace chatterino::tiktok;
+ using namespace chatterino::publiclive;
  CHECK(normalizeRoom("@Creator.Name")=="creator.name");
  CHECK(normalizeRoom("https://www.tiktok.com/@Creator.Name/live")=="creator.name");
  CHECK(normalizeRoom("https://example.com/@creator/live").isEmpty());
@@ -16,5 +16,12 @@ int main(){
  CHECK(parsePacket(R"({"type":"event","event":{"type":"message","platform":"tiktok","channelName":"creator","origin":"replay"}})","creator").kind==PacketKind::Invalid);
  CHECK(parsePacket(R"({"type":"state","state":"connected"})","creator").kind==PacketKind::State);
  CHECK(parsePacket(QByteArray(262145,'x'),"creator").kind==PacketKind::Invalid);
+ CHECK(normalizeYouTubeRoom("https://youtu.be/AbcdEF12_34?t=2")=="AbcdEF12_34");
+ CHECK(normalizeYouTubeRoom("https://www.youtube.com/@Creator/live")=="@creator");
+ CHECK(normalizeYouTubeRoom("https://www.youtube.com/watch?v=AbcdEF12_34")=="AbcdEF12_34");
+ CHECK(normalizeYouTubeRoom("https://youtube.com:444/watch?v=AbcdEF12_34").isEmpty());
+ CHECK(normalizeYouTubeRoom("https://youtube.com/watch?v=AbcdEF12_34&v=xxxxxxxxxxx").isEmpty());
+ CHECK(parsePacket(R"({"type":"event","event":{"type":"message","platform":"youtube","channelName":"AbcdEF12_34","origin":"live"}})","AbcdEF12_34","youtube").kind==PacketKind::Event);
+ CHECK(parsePacket(R"({"type":"event","event":{"type":"message","platform":"tiktok","channelName":"AbcdEF12_34","origin":"live"}})","AbcdEF12_34","youtube").kind==PacketKind::Invalid);
  return 0;
 }

@@ -18,7 +18,7 @@
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
-#include "providers/tiktok/TikTokChannel.hpp"
+#include "providers/chatbus/PublicLiveChannel.hpp"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "common/WindowDescriptors.hpp"
@@ -212,10 +212,10 @@ printf closed > "$0.closed"
         helper.close();
         QFile configFile(runtime);CHECK(configFile.open(QIODevice::WriteOnly));
         configFile.write(QJsonDocument(QJsonObject{{"node","/bin/sh"},{"entry",script}}).toJson());configFile.close();
-        auto tiktok=TikTokChannel::getOrCreate("@Creator");
+        auto tiktok=PublicLiveChannel::getOrCreate("@Creator");
         CHECK(tiktok->getType()==Channel::Type::TikTok);
         CHECK(!tiktok->isWritable()&&!tiktok->canSendMessage());
-        CHECK(TikTokChannel::getOrCreate("https://www.tiktok.com/@creator/live")==tiktok);
+        CHECK(PublicLiveChannel::getOrCreate("https://www.tiktok.com/@creator/live")==tiktok);
         split->setChannel(IndirectChannel(tiktok));
         for(int i=0;i<100&&!tiktok->findMessageByID(u"7260000000000000003");++i){
             QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
@@ -232,10 +232,63 @@ printf closed > "$0.closed"
         CHECK(picker.findChild<QLineEdit *>("tiktokChannelName")->text()=="creator");
         split->setChannel(IndirectChannel(channel));host.processEvents();
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
-        TikTokChannel::shutdownAll();
+        PublicLiveChannel::shutdownAll();
         CHECK(QFileInfo::exists(closed));
         tiktok.reset();
         std::cout<<"TikTok native child pipe, moderation, read-only input and persistence passed"<<std::endl;
+        const auto ytScript=QDir(paths.settingsDirectory).filePath("youtube-fixture.sh");
+        QFile ytHelper(ytScript);CHECK(ytHelper.open(QIODevice::WriteOnly));
+        ytHelper.write(R"SH(printf '%s\n' '{"type":"state","state":"connected"}' '{"type":"event","event":{"type":"message","platform":"youtube","channelName":"AbcdEF12_34","origin":"live","timestamp":1000,"message":{"id":"yt1","user":{"platform":"youtube","id":"UCviewer","username":"viewer","displayName":"Viewer"},"text":"YouTube chat fixture"}}}' '{"type":"event","event":{"type":"donation","platform":"youtube","channelName":"AbcdEF12_34","origin":"live","timestamp":1000,"message":{"id":"yt2","user":{"platform":"youtube","id":"UCviewer","username":"viewer","displayName":"Viewer"},"text":"Paid hello"},"data":{"kind":"super-chat","formattedAmount":"$5.00"}}}' '{"type":"event","event":{"type":"donation","platform":"youtube","channelName":"AbcdEF12_34","origin":"live","user":{"platform":"youtube","username":"viewer"},"data":{"kind":"super-sticker","formattedAmount":"$2.00"}}}'
+read -r line || :
+printf closed > "$0.closed"
+)SH");
+        ytHelper.close();
+        QFile ytConfig(QDir(paths.settingsDirectory).filePath("youtube-runtime.json"));
+        CHECK(ytConfig.open(QIODevice::WriteOnly));
+        ytConfig.write(QJsonDocument(QJsonObject{{"node","/bin/sh"},{"entry",ytScript}}).toJson());ytConfig.close();
+        auto yt=PublicLiveChannel::getOrCreate("https://youtu.be/AbcdEF12_34",Channel::Type::YouTube);
+        CHECK(yt->getType()==Channel::Type::YouTube&&!yt->isWritable()&&!yt->canSendMessage());
+        CHECK(PublicLiveChannel::getOrCreate("https://www.youtube.com/watch?v=AbcdEF12_34",Channel::Type::YouTube)==yt);
+        split->setChannel(IndirectChannel(yt));
+        for(int i=0;i<100&&!yt->findMessageByID(u"yt2");++i){
+            QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+        }
+        CHECK(yt->findMessageByID(u"yt1")&&yt->findMessageByID(u"yt1")->messageText=="YouTube chat fixture");
+        CHECK(yt->findMessageByID(u"yt2")->messageText.contains("$5.00"));
+        CHECK(yt->getLastMessage()->messageText.contains("Super Sticker"));
+        CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        SplitDescriptor ytDescriptor;ytDescriptor.setChannel(IndirectChannel(yt));
+        CHECK(ytDescriptor.type_=="youtube"&&ytDescriptor.channelName_=="AbcdEF12_34");
+        CHECK(SplitDescriptor::loadFromJSON(ytDescriptor.toJson()).decodeChannel().get()==yt);
+        SelectChannelDialog ytPicker(window);ytPicker.setSelectedChannel(IndirectChannel(yt));
+        CHECK(ytPicker.findChild<QLineEdit *>("youtubeChannelName")->text()=="AbcdEF12_34");
+        split->setChannel(IndirectChannel(channel));host.processEvents();
+        CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        PublicLiveChannel::shutdownAll();CHECK(QFileInfo::exists(ytScript+".closed"));
+        yt.reset();
+        std::cout<<"YouTube native child pipe, paid messages, read-only input and persistence passed"<<std::endl;
+        // Optional explicit public-provider probe, never part of offline CI.
+        const auto liveRoom=qEnvironmentVariable("CHATTERINO_TEST_YOUTUBE_ROOM");
+        if(!liveRoom.isEmpty()){
+            QFile liveConfig(QDir(paths.settingsDirectory).filePath("youtube-runtime.json"));
+            CHECK(liveConfig.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            liveConfig.write(QJsonDocument(QJsonObject{{"node",qEnvironmentVariable("CHATTERINO_TEST_NODE")},{"entry",qEnvironmentVariable("CHATTERINO_TEST_YOUTUBE_ENTRY")}}).toJson());liveConfig.close();
+            auto live=PublicLiveChannel::getOrCreate(liveRoom,Channel::Type::YouTube);
+            CHECK(live->getType()==Channel::Type::YouTube);
+            split->setChannel(IndirectChannel(live));
+            bool received=false;
+            for(int i=0;i<300&&!received;i++){
+                QEventLoop loop;QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
+                for(const auto &message:live->getMessageSnapshot())if(!message->id.isEmpty()&&!message->flags.has(MessageFlag::System)){received=true;break;}
+            }
+            CHECK(received);
+            CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+            split->setChannel(IndirectChannel(channel));host.processEvents();
+            PublicLiveChannel::shutdownAll();live.reset();
+            std::cout<<"Live YouTube provider to native dock received a chat row"<<std::endl;
+        }
+
+
     }
 #endif
 
