@@ -14,7 +14,7 @@ test -s "$sdk/lib/cmake/obs-frontend-api/obs-frontend-apiConfig.cmake"
 mkdir -p "$work"
 test ! -e "$work/stage"
 test ! -e "$work/extracted"
-tests=(obs-host-window-test obs-host-streamer-mode-test obs-host-safety-test obs-host-network-shutdown-test obs-host-async-test obs-host-chat-event-test obs-host-chat-bridge-test)
+tests=(obs-host-window-test obs-host-streamer-mode-test obs-host-safety-test obs-host-network-shutdown-test obs-host-async-test obs-host-chat-event-test obs-host-chat-bridge-test obs-host-native-tiktok-test obs-host-native-youtube-test)
 cmake --build "$build" --target chatterino7-obs "${tests[@]}" --parallel 4
 export LD_LIBRARY_PATH="$sdk/lib:$sdk/lib/obs-plugins${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_QPA_PLATFORM=offscreen

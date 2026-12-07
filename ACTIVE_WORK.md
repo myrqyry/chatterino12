@@ -51,3 +51,21 @@ isolated OBS startup/shutdown passed, zero reported OBS leaks. No new
 Chatbus changes. No simultaneous live four-provider probe or authenticated
 public-provider features. Install blocked if OBS is currently open;
 do not close user session. No push.
+
+## Native four-platform chat — 2026-12-07
+
+Kick uses the inherited native provider; the channel picker describes
+its capabilities instead of the old upstream experimental warning.
+TikTok and YouTube now use in-process public live-chat transports by
+default, with no external helper or user-provided API key. TikTok's
+MIT-licensed protocol adaptation includes its original license notice.
+Both readers were verified receiving new messages in the linked OBS
+dock without helper configuration. Nine linked host test groups and
+isolated OBS startup/shutdown passed. Linux installation verified.
+Read-only public chat does not yet include authenticated sending or
+native platform-specific badge/emote artwork. Windows/macOS builds
+and simultaneous four-platform live soak remain unqualified.
+The legacy helper is an explicit compatibility option, not a fallback.
+
+Public main is the publication and ongoing development target.
+Private repository history is retained separately.

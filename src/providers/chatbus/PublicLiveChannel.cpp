@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "providers/chatbus/PublicLivePacket.hpp"
+#include "providers/tiktok/NativeTikTokSession.hpp"
+#include "providers/youtube/NativeYouTubeSession.hpp"
 #include "Application.hpp"
 #include "common/Args.hpp"
 #include "singletons/Paths.hpp"
@@ -71,7 +73,8 @@ void PublicLiveChannel::addSystemMessage(const QString &text)
 }
 void PublicLiveChannel::stop()
 {
-    stopping_=true;startup_.stop();
+    stopping_=true;startup_.stop();state_.clear();
+    nativeTikTok_.reset();nativeYouTube_.reset();
     if(process_.state()!=QProcess::NotRunning){
         process_.closeWriteChannel();
         if(!process_.waitForFinished(800)){process_.kill();process_.waitForFinished(500);}
@@ -80,12 +83,36 @@ void PublicLiveChannel::stop()
 }
 void PublicLiveChannel::connectRoom()
 {
-    if(process_.state()!=QProcess::NotRunning)return;
+    if(process_.state()!=QProcess::NotRunning||(nativeTikTok_&&nativeTikTok_->active())||(nativeYouTube_&&nativeYouTube_->active()))return;
     QFile config(QDir(getApp()->getPaths().settingsDirectory).filePath(provider_+"-runtime.json"));
-    if(!config.open(QIODevice::ReadOnly)||config.size()>8192){
+    const bool hasConfig=config.open(QIODevice::ReadOnly)&&config.size()<=8192;
+    const auto settings=hasConfig?QJsonDocument::fromJson(config.readAll()).object():QJsonObject{};
+    if(provider_=="tiktok"&&settings["transport"].toString()!="pipe"){
+        stopping_=false;state_.clear();
+        nativeTikTok_=std::make_unique<NativeTikTokSession>(getName(),
+            [this](QJsonObject event){receiveEvent(event);},
+            [this](QString state,QString reason){
+                state_=state;
+                if(state=="connected")addSystemMessage("Connected to TikTok LIVE · read-only");
+                else if(state=="disconnected"&&!reason.isEmpty())addSystemMessage(reason+" Select the room again to retry.");
+            });
+        nativeTikTok_->start();
+        return;
+    }
+    if(provider_=="youtube"&&settings["transport"].toString()!="pipe"){
+        stopping_=false;state_.clear();
+        nativeYouTube_=std::make_unique<NativeYouTubeSession>(getName(),
+            [this](QJsonObject event){receiveEvent(event);},
+            [this](QString state,QString reason){
+                state_=state;
+                if(state=="connected")addSystemMessage("Connected to YouTube Live · read-only");
+                else if(state=="disconnected"&&!reason.isEmpty())addSystemMessage(reason+" Select the room again to retry.");
+            });
+        nativeYouTube_->start();return;
+    }
+    if(!hasConfig){
         addSystemMessage(label_+" runtime is not configured. See Chatterino12 setup.");return;
     }
-    const auto settings=QJsonDocument::fromJson(config.readAll()).object();
     const auto node=settings["node"].toString(),entry=settings["entry"].toString();
     if(!QDir::isAbsolutePath(node)||!QDir::isAbsolutePath(entry)||!QFileInfo(node).isExecutable()||!QFileInfo(entry).isFile()){
         addSystemMessage(label_+" runtime is unavailable. Check the local Chatbus installation.");return;

@@ -15,6 +15,11 @@
 #include <QFile>
 #include <QMessageBox>
 #include <QProcess>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QElapsedTimer>
+#include <atomic>
+#include "common/websockets/WebSocketPool.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -200,6 +205,37 @@ int main(int argc, char **argv)
     auto channel = std::make_shared<Channel>("native-dock-test", Channel::Type::Misc);
     split->setChannel(IndirectChannel(channel));
     channel->addSystemMessage("Native chat renderer test");
+    {
+        // A stalled peer must not keep the native transport thread or
+        // listener alive after the dock shuts down.
+        struct Listener final : WebSocketListener {
+            explicit Listener(std::atomic<bool> &released):released(released){}
+            ~Listener() override {released=true;}
+            void onOpen() override {}
+            void onTextMessage(QByteArray) override {}
+            void onBinaryMessage(QByteArray) override {}
+            void onClose(std::unique_ptr<WebSocketListener>) override {}
+            std::atomic<bool> &released;
+        };
+        QTcpServer server;CHECK(server.listen(QHostAddress::LocalHost));
+        std::atomic<bool> released=false;
+        auto pool=std::make_unique<WebSocketPool>("native-abort-test");
+        WebSocketOptions options;
+        options.url=QUrl(QString("ws://127.0.0.1:%1/").arg(server.serverPort()));
+        options.abortOnClose=true;options.maxMessageBytes=1024;
+        auto socket=pool->createSocket(std::move(options),std::make_unique<Listener>(released));
+        QElapsedTimer elapsed;elapsed.start();
+        while(!server.hasPendingConnections()&&elapsed.elapsed()<3000){
+            QEventLoop loop;QTimer::singleShot(10,&loop,&QEventLoop::quit);loop.exec();
+        }
+        CHECK(server.hasPendingConnections());
+        auto *peer=server.nextPendingConnection();CHECK(peer);
+        elapsed.restart();pool.reset();
+        CHECK(released&&elapsed.elapsed()<1000);
+        delete peer;
+        std::cout<<"Native WebSocket stalled handshake teardown passed"<<std::endl;
+    }
+
 #ifndef Q_OS_WIN
     {
         const auto runtime=QDir(paths.settingsDirectory).filePath("tiktok-runtime.json");
@@ -212,7 +248,7 @@ printf closed > "$0.closed"
 )SH");
         helper.close();
         QFile configFile(runtime);CHECK(configFile.open(QIODevice::WriteOnly));
-        configFile.write(QJsonDocument(QJsonObject{{"node","/bin/sh"},{"entry",script}}).toJson());configFile.close();
+        configFile.write(QJsonDocument(QJsonObject{{"transport","pipe"},{"node","/bin/sh"},{"entry",script}}).toJson());configFile.close();
         auto tiktok=PublicLiveChannel::getOrCreate("@Creator");
         CHECK(tiktok->getType()==Channel::Type::TikTok);
         CHECK(!tiktok->isWritable()&&!tiktok->canSendMessage());
@@ -246,7 +282,7 @@ printf closed > "$0.closed"
         ytHelper.close();
         QFile ytConfig(QDir(paths.settingsDirectory).filePath("youtube-runtime.json"));
         CHECK(ytConfig.open(QIODevice::WriteOnly));
-        ytConfig.write(QJsonDocument(QJsonObject{{"node","/bin/sh"},{"entry",ytScript}}).toJson());ytConfig.close();
+        ytConfig.write(QJsonDocument(QJsonObject{{"transport","pipe"},{"node","/bin/sh"},{"entry",ytScript}}).toJson());ytConfig.close();
         auto yt=PublicLiveChannel::getOrCreate("https://youtu.be/AbcdEF12_34",Channel::Type::YouTube);
         CHECK(yt->getType()==Channel::Type::YouTube&&!yt->isWritable()&&!yt->canSendMessage());
         CHECK(PublicLiveChannel::getOrCreate("https://www.youtube.com/watch?v=AbcdEF12_34",Channel::Type::YouTube)==yt);
@@ -312,11 +348,49 @@ printf closed > "$0.closed"
         yt.reset();
         std::cout<<"YouTube native child pipe, paid messages, read-only input and persistence passed"<<std::endl;
         // Optional explicit public-provider probe, never part of offline CI.
+        const auto nativeRoom=qEnvironmentVariable("CHATTERINO_TEST_NATIVE_TIKTOK_ROOM");
+        if(!nativeRoom.isEmpty()){
+            CHECK(QFile::remove(runtime)); // No helper configuration: native is the default.
+            auto live=PublicLiveChannel::getOrCreate(nativeRoom,Channel::Type::TikTok);
+            CHECK(live->getType()==Channel::Type::TikTok);
+            split->setChannel(IndirectChannel(live));
+            bool connected=false,received=false;
+            for(int i=0;i<600&&!received;i++){
+                QEventLoop loop;QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
+                connected=connected||live->isLive();
+                for(const auto &message:live->getMessageSnapshot()){
+                    if(!message->id.isEmpty()&&!message->flags.has(MessageFlag::System)){received=true;break;}
+                }
+                if(connected&&!live->isLive())break;
+            }
+            std::cout<<"Native TikTok real provider: connected="<<connected<<" liveRow="<<received<<std::endl;
+            CHECK(connected);
+            if(qEnvironmentVariableIsSet("CHATTERINO_TEST_REQUIRE_TIKTOK_CHAT"))CHECK(received);
+            split->setChannel(IndirectChannel(channel));host.processEvents();
+            PublicLiveChannel::shutdownAll();CHECK(!live->isLive());live.reset();
+            std::cout<<"Native TikTok real provider teardown passed"<<std::endl;
+        }
+        const auto nativeYT=qEnvironmentVariable("CHATTERINO_TEST_NATIVE_YOUTUBE_ROOM");
+        if(!nativeYT.isEmpty()){
+            CHECK(QFile::remove(QDir(paths.settingsDirectory).filePath("youtube-runtime.json")));
+            auto live=PublicLiveChannel::getOrCreate(nativeYT,Channel::Type::YouTube);
+            split->setChannel(IndirectChannel(live));
+            bool received=false;
+            for(int i=0;i<600&&!received;i++){
+                QEventLoop loop;QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
+                for(const auto &message:live->getMessageSnapshot())if(!message->id.isEmpty()&&!message->flags.has(MessageFlag::System)){received=true;break;}
+            }
+            CHECK(received&&live->isLive());
+            CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+            split->setChannel(IndirectChannel(channel));host.processEvents();
+            PublicLiveChannel::shutdownAll();CHECK(!live->isLive());live.reset();
+            std::cout<<"Native YouTube public provider delivered a new chat row and shut down"<<std::endl;
+        }
         const auto liveRoom=qEnvironmentVariable("CHATTERINO_TEST_YOUTUBE_ROOM");
         if(!liveRoom.isEmpty()){
             QFile liveConfig(QDir(paths.settingsDirectory).filePath("youtube-runtime.json"));
             CHECK(liveConfig.open(QIODevice::WriteOnly|QIODevice::Truncate));
-            liveConfig.write(QJsonDocument(QJsonObject{{"node",qEnvironmentVariable("CHATTERINO_TEST_NODE")},{"entry",qEnvironmentVariable("CHATTERINO_TEST_YOUTUBE_ENTRY")}}).toJson());liveConfig.close();
+            liveConfig.write(QJsonDocument(QJsonObject{{"transport","pipe"},{"node",qEnvironmentVariable("CHATTERINO_TEST_NODE")},{"entry",qEnvironmentVariable("CHATTERINO_TEST_YOUTUBE_ENTRY")}}).toJson());liveConfig.close();
             auto live=PublicLiveChannel::getOrCreate(liveRoom,Channel::Type::YouTube);
             CHECK(live->getType()==Channel::Type::YouTube);
             split->setChannel(IndirectChannel(live));
@@ -692,6 +766,18 @@ printf closed > "$0.closed"
                 foundNormal = true;
         }
         CHECK(foundNormal);
+        bool foundKickDescription = false;
+        for (auto *label : picker.findChildren<QLabel *>())
+        {
+            if (label->text().contains("Join a Kick channel"))
+            {
+                foundKickDescription = true;
+                CHECK(!label->text().contains("experimental", Qt::CaseInsensitive));
+                CHECK(!label->text().contains("SevenTV/chatterino7/issues"));
+            }
+        }
+        CHECK(foundKickDescription);
+
         picker.setSelectedChannel(app.getTwitch()->getWatchingChannel());
         CHECK(picker.getSelectedChannel().getType() !=
               Channel::Type::TwitchWatching);

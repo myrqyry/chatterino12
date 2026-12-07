@@ -50,6 +50,7 @@ void WebSocketConnectionHelper<Derived, Inner>::post(auto &&fn)
 template <typename Derived, typename Inner>
 void WebSocketConnectionHelper<Derived, Inner>::run()
 {
+    if (this->isClosing) return;
     auto host = this->options.url.host(QUrl::FullyEncoded).toStdString();
     if constexpr (requires { this->derived()->setupStream(host); })
     {
@@ -103,6 +104,7 @@ void WebSocketConnectionHelper<Derived, Inner>::onResolve(
     boost::system::error_code ec,
     const asio::ip::tcp::resolver::results_type &results)
 {
+    if (this->isClosing) return;
     if (ec)
     {
         this->fail(ec, u"resolve");
@@ -144,6 +146,7 @@ template <typename Derived, typename Inner>
 void WebSocketConnectionHelper<Derived, Inner>::onTcpHandshake(
     const BalancedResolverResults::Entry &entry, boost::system::error_code ec)
 {
+    if (this->isClosing) return;
     const auto &ep = entry.endpoint();
 
     if (ec)
@@ -176,6 +179,8 @@ void WebSocketConnectionHelper<Derived, Inner>::onTcpHandshake(
 template <typename Derived, typename Inner>
 void WebSocketConnectionHelper<Derived, Inner>::doWsHandshake()
 {
+    if (this->isClosing) return;
+    this->stream.read_message_max(this->options.maxMessageBytes);
     beast::get_lowest_layer(this->stream).expires_never();
     this->stream.set_option(beast::websocket::stream_base::timeout::suggested(
         beast::role_type::client));
@@ -184,7 +189,7 @@ void WebSocketConnectionHelper<Derived, Inner>::doWsHandshake()
             bool hasUa = false;
             for (const auto &[key, value] : this->options.headers)
             {
-                // TODO(Qt 6.5): Use QUtf8StringView
+                // QUtf8StringView is an alternative once Qt 6.5 is the minimum.
                 QLatin1StringView keyView(key.c_str());
                 if (QLatin1StringView("user-agent")
                         .compare(keyView, Qt::CaseInsensitive) == 0)
@@ -318,7 +323,7 @@ void WebSocketConnectionHelper<Derived, Inner>::onReadDone(
         return;
     }
 
-    // XXX: this copies - we could read directly into a QByteArray
+    // This copies the read buffer; direct QByteArray reads could avoid the copy.
     QByteArray data{
         static_cast<const char *>(this->readBuffer.cdata().data()),
         static_cast<QByteArray::size_type>(bytesRead),
@@ -412,6 +417,13 @@ void WebSocketConnectionHelper<Derived, Inner>::closeImpl()
     this->resolver.cancel();
     beast::get_lowest_layer(this->stream).cancel();
     this->healthCheckTimer.cancel();
+    if (this->options.abortOnClose)
+    {
+        boost::system::error_code ec;
+        beast::get_lowest_layer(this->stream).socket().close(ec);
+        this->detach();
+        return;
+    }
 
     this->stream.async_close(
         beast::websocket::close_code::normal,
@@ -442,6 +454,7 @@ template <typename Derived, typename Inner>
 void WebSocketConnectionHelper<Derived, Inner>::fail(std::string_view ec,
                                                      QStringView op)
 {
+    if (this->isClosing) return;
     qCWarning(chatterinoWebsocket)
         << *this << "Failed:" << op << QUtf8StringView(ec);
     if (this->stream.is_open())
@@ -484,6 +497,7 @@ void TlsWebSocketConnection::afterTcpHandshake()
         asio::ssl::stream_base::client,
         [this,
          lifetime{this->shared_from_this()}](boost::system::error_code ec) {
+            if (this->isClosing) return;
             if (ec)
             {
                 this->fail(ec, u"TLS handshake");

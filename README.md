@@ -1,6 +1,6 @@
 # Chatterino12
 
-**Native Twitch and Kick chat inside OBS Studio, powered by the real Chatterino7 C++/Qt client.**
+**Native Twitch, Kick, YouTube and TikTok chat inside OBS Studio, powered by the real Chatterino7 C++/Qt client.**
 
 Chatterino12 is an independent experimental fork of Chatterino7 that embeds the upstream chat renderer, providers, split notebook, account controls and settings in a native OBS dock. It is not a browser dock, window capture or external Chatterino process.
 
@@ -103,11 +103,11 @@ protocol stay unchanged.
 cmake --build build-obs-probe --target obs-host-window-test \
   obs-host-streamer-mode-test obs-host-safety-test \
   obs-host-network-shutdown-test obs-host-async-test \
-  obs-host-chat-event-test obs-host-chat-bridge-test -j 4
+  obs-host-chat-event-test obs-host-chat-bridge-test obs-host-native-tiktok-test obs-host-native-youtube-test -j 4
 
 for test in obs-host-window-test obs-host-streamer-mode-test \
   obs-host-safety-test obs-host-network-shutdown-test obs-host-async-test \
-  obs-host-chat-event-test obs-host-chat-bridge-test; do
+  obs-host-chat-event-test obs-host-chat-bridge-test obs-host-native-tiktok-test obs-host-native-youtube-test; do
   QT_QPA_PLATFORM=offscreen "build-obs-probe/src/$test"
 done
 
@@ -167,56 +167,60 @@ Use the split's **Reconnect** action to retry a disconnected room.
 No authenticated sending, native bridge export or TikTok-specific
 badges/emote artwork is enabled by this initial integration.
 
-For a development installation with the sibling Chatbus checkout,
-build its companion (`cd ../chatbus && pnpm build:companion`), then
-run `./scripts/configure-tiktok-runtime.sh` from this repository.
-The script validates Node 24 and the installed connector 2.4.0 and
-writes a private local path configuration. The module starts and stops
-the helper automatically when its channel is used; no terminal,
-daemon or separate HTTP bridge is necessary. A room may be offline
-or require TikTok signing configuration; provider errors are shown
-in the chat dock. No automated signing retries or API key collection.
-The local helper is a separately installed Chatbus component and is
-not included in the GPL binary package.
+TikTok now uses native C++ room resolution, anonymous session setup,
+WebSocket and bounded protobuf/gzip decoding. No Node.js, Chatbus,
+browser process, API key or signing service is required for this public
+read-only path. No initial chat history is admitted. A denied, offline
+or rate-limited room stops with a status message; reconnect is manual.
+The MIT protocol code is adapted from Moltorino
+([pinned source](https://github.com/EEVA-inc/Moltorino/tree/5a6e433d8a5aecc487e9b7474230209870ddd88e/src/providers/tiktok)),
+with its license in LICENSES/Moltorino-MIT.txt.
 
-Verification: controlled native Qt dock test with a private child
-pipe, exact ID moderation, gift display, read-only input, room
-sharing, layout round trip and EOF teardown; isolated OBS startup
-and shutdown passed. Live TikTok network/signing and Windows/macOS
+The previous Chatbus pipe remains an explicit local compatibility option,
+not an automatic fallback. Build the sibling Chatbus companion and run
+scripts/configure-tiktok-runtime.sh only if you specifically need the pipe;
+the generated config selects transport "pipe". Removing that selector
+restores native mode. Existing legacy configs without a transport
+selector now use native mode without changes to account preferences.
+
+Verification: native protocol fixtures, exact-ID moderation and confirmed
+gift-streak checks, controlled dock tests and a real new live chat row
+from tv_asahi_news using native transport, with clean teardown.
+Authenticated account features, emote/badge artwork and Windows/macOS
 remain unqualified.
 
 ### YouTube Live (local Linux development preview)
 
 Choose **YouTube** in the channel picker and paste a public livestream
 watch/live/short URL, an 11-character video ID, a UC channel ID or an
-explicit @handle. Public read-only live chat uses the separately
-installed Chatbus InnerTube reader, without an API key or account.
-Text chat and Super Chat/Super Sticker notices are rendered in the
-native split. Layouts retain the selected target, equivalent URLs for
-the same ID reuse a connection, and the Reconnect action retries it.
-No additional daemon or browser source is required. TikTok uses the
-same native read-only channel lifecycle with its own provider config.
+explicit @handle. Public read-only live chat now uses native Qt HTTP
+requests to YouTube's public InnerTube interface. No Node.js, Chatbus,
+browser process, account or user-provided API key is required.
+The native reader checks the public live video identity, explicitly
+selects unfiltered Live Chat, skips the first history batch, respects
+provider polling delays, bounds responses and deduplicates message IDs.
+It stops on errors or denied/rate-limited requests; reconnect is manual.
+Text chat, paid messages, Super Stickers and exact message/user
+deletion actions use the existing native split. Layouts retain the
+selected target and equivalent URLs reuse a connection.
 
-Build the sibling Chatbus companion with pnpm build:companion and run
-./scripts/configure-youtube-runtime.sh (validates Node 24 and
-youtube-chat-next 3.1.0). Existing TikTok configuration is preserved.
-The public reader depends on unofficial YouTube endpoints; it is not
-the official OAuth transport. Sending, account controls, complete
-moderation, native YouTube emote/badge artwork and mixed-platform
-combined splits are not qualified by this pass. Standalone native
-YouTube and TikTok splits are supported in the OBS dock.
-
-Verified controlled native split tests, actual @lofigirl public
-provider to native dock row, and isolated OBS startup/shutdown.
-Optional real-provider probe in obs-host-window-test uses
-CHATTERINO_TEST_YOUTUBE_ROOM, CHATTERINO_TEST_NODE and
-CHATTERINO_TEST_YOUTUBE_ENTRY. It is not run in offline CI.
+The old Chatbus helper remains an explicit compatibility option.
+Run scripts/configure-youtube-runtime.sh only if the helper is needed;
+it writes transport "pipe". Removing that selector restores native
+mode. Existing path-only configs now use native mode automatically.
+The public reader uses unofficial endpoints, not OAuth. Authenticated
+sending, account controls, membership-specific notices, native emote
+and badge artwork, and Windows/macOS remain unfinished or unqualified.
+Verified with a new @lofigirl chat message in the actual linked dock
+without a runtime config, plus controlled parser and host tests.
+The native selector follows the previously qualified Chatbus public
+reader's live-view token behavior; unsupported shapes fail closed.
+Moltorino's native HTTP approach was inspected as a reference.
 
 ### Combined chat across four platforms
 
 In the channel picker, choose Multi, then Add and select Twitch, Kick,
-YouTube or TikTok. YouTube and TikTok use the existing local public
-reader configuration. Equivalent room selections share one channel.
+YouTube or TikTok. YouTube and TikTok use native public readers by default. Equivalent room selections share one channel.
 Public chat rows carry explicit [YT] or [TT] labels, and system notices
 retain their provider identity. Selecting a public source as the active
 context disables input; selecting Twitch or Kick restores the existing

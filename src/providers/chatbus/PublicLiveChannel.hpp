@@ -6,6 +6,8 @@
 #include <QTimer>
 
 namespace chatterino {
+class NativeTikTokSession;
+class NativeYouTubeSession;
 class PublicLiveChannel final : public Channel
 {
 public:
@@ -27,6 +29,8 @@ private:
     void stop();
     void consume();
     QProcess process_;
+    std::unique_ptr<NativeTikTokSession> nativeTikTok_;
+    std::unique_ptr<NativeYouTubeSession> nativeYouTube_;
     QTimer startup_;
     QByteArray buffer_;
     QString displayName_,state_,provider_,label_;

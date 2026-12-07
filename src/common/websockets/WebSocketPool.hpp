@@ -75,6 +75,9 @@ struct WebSocketListener {
 struct WebSocketOptions {
     QUrl url;
     std::vector<std::pair<std::string, std::string>> headers;
+    // Optional provider-specific receive limit and abort-on-owner-close.
+    std::size_t maxMessageBytes = 16 * 1024 * 1024;
+    bool abortOnClose = false;
 };
 
 class WebSocketPool

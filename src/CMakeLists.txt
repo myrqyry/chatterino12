@@ -469,6 +469,11 @@ set(SOURCE_FILES
         providers/chatbus/PublicLiveChannel.cpp
         providers/chatbus/PublicLiveChannel.hpp
         providers/chatbus/PublicLivePacket.hpp
+        providers/tiktok/TikTokTypes.cpp
+        providers/tiktok/TikTokProtocol.cpp
+        providers/tiktok/NativeTikTokSession.cpp
+        providers/youtube/NativeYouTubeProtocol.cpp
+        providers/youtube/NativeYouTubeSession.cpp
         providers/kick/KickChannel.cpp
         providers/kick/KickChannel.hpp
         providers/kick/KickChatServer.cpp
@@ -1580,6 +1585,10 @@ if(BUILD_OBS_HOST_TESTS)
 endif()
 
 if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-native-youtube-test ../tests/obs-host/NativeYouTubeTest.cpp)
+    target_link_libraries(obs-host-native-youtube-test PRIVATE ${LIBRARY_PROJECT})
+    add_executable(obs-host-native-tiktok-test ../tests/obs-host/NativeTikTokProtocolTest.cpp)
+    target_link_libraries(obs-host-native-tiktok-test PRIVATE ${LIBRARY_PROJECT})
     add_executable(obs-host-chat-event-test ../tests/obs-host/ChatEventTest.cpp)
     target_link_libraries(obs-host-chat-event-test PRIVATE ${LIBRARY_PROJECT})
 endif()

@@ -254,7 +254,7 @@ constexpr std::optional<std::string_view> qmagicenumSerializedName(
         case Type::None:
         case Type::Direct:
         case Type::TwitchEnd:
-            return std::nullopt;  // FIXME: Remove these (#5703)
+            return std::nullopt;  // Legacy types; upstream #5703 tracks their removal.
     }
     return std::nullopt;
 }

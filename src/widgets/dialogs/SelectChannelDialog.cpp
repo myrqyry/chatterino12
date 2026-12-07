@@ -322,11 +322,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         auto *layout = new QVBoxLayout(ui.kickPage);
 
         auto *kickLabel = new QLabel(
-            "Join a Kick channel by its name.<br>This is <b>very "
-            "experimental</b> and Chatterino7 specific. Only basic features "
-            "are supported. Please report bugs <a "
-            "href=\"https://github.com/SevenTV/chatterino7/issues\">here</a>.");
-        kickLabel->setOpenExternalLinks(true);
+            "Join a Kick channel by its name. Sign in to your Kick account "
+            "to send messages and use available moderation controls.");
         kickLabel->setWordWrap(true);
         layout->addWidget(kickLabel);
 
@@ -341,7 +338,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     if(getApp()->getArgs().embeddedInHost){
         ui.tiktokPage=new QWidget;
         auto *layout=new QVBoxLayout(ui.tiktokPage);
-        auto *label=new QLabel("Read-only TikTok LIVE chat through local Chatbus. Enter @username or a TikTok LIVE URL.");
+        auto *label=new QLabel("Join a public TikTok LIVE chat. Enter @username or a TikTok LIVE URL. Read-only.");
         label->setWordWrap(true);layout->addWidget(label);
         ui.tiktokName=new QLineEdit;
         ui.tiktokName->setPlaceholderText("@username");
