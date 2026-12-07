@@ -317,3 +317,26 @@ permission-scoped actions. Structured events with no provider ID are not yet
 deduplicated across upstream deliveries. A consumer-side macro editor is not yet integrated.
 Authenticated provider sends, real live events across all providers and OBS
 CEF compatibility for this new transport remain to be qualified.
+
+### Synapse audience observations
+
+A paired room's existing authenticated, channel-scoped event stream may
+also carry named SSE events `synapse-audience-v1`. These are not chat
+events, replay history, automation cues or a new action endpoint. The
+bridge only polls the optional Timeline room-qualified reader for an
+allowlisted room with a ready, explicitly scoped client. Unscoped
+master-token streams do not receive observations. Provider disarm, room
+change or expiry stops delivery. The reader has no permission to write
+settings or chat; no new grant or port is introduced.
+
+Payload: version 1, exact normalized scope, decimal session string,
+finite level 0–1, participants 0–256, producer timestamp projected to
+Unix milliseconds using its original monotonic age. Consumers must expire
+at the original 750 ms deadline and discard foreign/malformed packets.
+A legacy Timeline module without the scoped export is simply unavailable.
+The standalone SDK header snapshots match Renderloom's canonical headers.
+
+Qualification: real loopback socket access-control tests and the Timeline
+native 28-check OBS32 fixture with actual Chatterino and Timeline
+modules, including separate same-room, different-platform and unscoped
+clients. Synthetic chat bridge events, not an authenticated live audience.

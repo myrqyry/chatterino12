@@ -51,6 +51,18 @@ int main(int argc,char **argv)
     stream.publish("{\"type\":\"message\",\"channelName\":\"room\"}","twitch:room");
     CHECK(until([&]{scopedWire+=scoped.readAll();return scopedWire.contains("data:");}));
     CHECK(!scopedWire.contains("other") && scopedWire.contains("room"));
+    // Named observations are not chat packets and must not escape room scope.
+    QTcpSocket other;QByteArray otherWire;
+    other.connectToHost(QHostAddress::LocalHost,stream.port());
+    CHECK(until([&]{return other.state()==QAbstractSocket::ConnectedState;}));
+    other.write("GET /events?token=test-token&channel=kick%3Aroom HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost:5219\r\n\r\n");
+    CHECK(until([&]{otherWire+=other.readAll();return otherWire.contains("text/event-stream");}));
+    scopedWire.clear();received.clear();otherWire.clear();
+    stream.publishAudience("twitch:room",QJsonObject{{"version",1},{"level",0.5}});
+    CHECK(until([&]{scopedWire+=scoped.readAll();return scopedWire.contains("event: synapse-audience-v1");}));
+    QCoreApplication::processEvents();
+    received+=good.readAll();otherWire+=other.readAll();
+    CHECK(!received.contains("synapse-audience")&&!otherWire.contains("synapse-audience"));
     auto request=[&](QByteArray target,QByteArray origin){
         QTcpSocket socket;QByteArray wire;
         socket.connectToHost(QHostAddress::LocalHost,stream.port());

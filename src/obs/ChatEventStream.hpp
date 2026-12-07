@@ -76,6 +76,28 @@ public:
         if(json.size()>65536 || json.contains('\n') || json.contains('\r')) return;
         broadcast("data: "+json+"\n\n",channel);
     }
+    // Observations are delivered ONLY to an explicitly scoped authenticated
+    // client. Unscoped master-token streams never receive them.
+    void publishAudience(const QString &channel,const QJsonObject &value)
+    {
+        if(channel.isEmpty())return;
+        const auto json=QJsonDocument(value).toJson(QJsonDocument::Compact);
+        if(json.size()>1024)return;
+        const auto packet="event: synapse-audience-v1\ndata: "+json+"\n\n";
+        for(auto *s:clients_.keys())
+        {
+            const auto it=clients_.constFind(s);
+            if(it==clients_.constEnd()||!it->ready||it->channel!=channel)continue;
+            if(s->bytesToWrite()+packet.size()>256*1024){s->abort();continue;}
+            s->write(packet);
+        }
+    }
+    QSet<QString> audienceScopes() const
+    {
+        QSet<QString> scopes;
+        for(const auto &client:clients_)if(client.ready&&!client.channel.isEmpty())scopes.insert(client.channel);
+        return scopes;
+    }
 private:
     struct Client {QByteArray headers;bool ready=false;QString channel;};
     QTcpServer server_;

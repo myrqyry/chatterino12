@@ -13,6 +13,8 @@
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/eventsub/Controller.hpp"
 #include "obs/ChatEventStream.hpp"
+#include "obs/synapse/audience_scope_v1.hpp"
+#include <QDateTime>
 #include "util/ChatEventObserver.hpp"
 #include <obs-module.h>
 #include "Application.hpp"
@@ -87,6 +89,10 @@ public:
         connect(&paintTimer_,&QTimer::timeout,this,[this]{refreshPublishedPaints();});
         paintTimer_.setInterval(1000);
         paintTimer_.start();
+        connect(&audienceTimer_,&QTimer::timeout,this,[this]{publishAudience();});
+        audienceTimer_.setInterval(200);
+        audienceTimer_.start();
+
         if(auto *app=tryGetApp())
         {
             auto &accounts=app->getAccounts()->twitch;
@@ -101,7 +107,7 @@ public:
     }
     ~ChatBridge() override
     {
-        paintTimer_.stop();providerTimer_.stop();rewardSubscription_.reset();
+        audienceTimer_.stop();paintTimer_.stop();providerTimer_.stop();rewardSubscription_.reset();
         ChatEventObserver::set({});
         ChatEventObserver::setStructured({});
         if(handler_)signal_handler_disconnect(handler_,ActionSignal,&ChatBridge::onAction,nullptr);
@@ -304,6 +310,26 @@ private:
     ChatEventStream stream_;
     QTimer providerTimer_;
     QTimer paintTimer_;
+    QTimer audienceTimer_;
+    void publishAudience()
+    {
+        if(!stream_.listening())return;
+        for(const auto &scope:stream_.audienceScopes())
+        {
+            if(!config_.channels.contains(scope))continue;
+            const auto bytes=scope.toUtf8();
+            synapse::AudienceEnvelopeV1 frame{};
+            if(!synapse::read_scoped_audience_v1(bytes.constData(),uint32_t(bytes.size()),frame))continue;
+            const auto now=os_gettime_ns();
+            if(!synapse::valid_audience_v1(frame,now))continue;
+            const auto age=(now-frame.timestamp_ns+999999)/1000000;
+            stream_.publishAudience(scope,QJsonObject{{"version",1},{"scope",scope},
+                {"session",QString::number(frame.session)},{"level",double(frame.level)},
+                {"participants",int(frame.participants)},
+                {"timestamp",QDateTime::currentMSecsSinceEpoch()-qint64(age)}});
+        }
+    }
+
     struct PublishedPaint {
         QString scope,id,username,userId;
         QJsonObject paint;
