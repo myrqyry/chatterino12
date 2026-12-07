@@ -62,6 +62,13 @@ PublicLiveChannel::PublicLiveChannel(const QString &room,Type type)
     });
 }
 PublicLiveChannel::~PublicLiveChannel(){stop();}
+void PublicLiveChannel::addSystemMessage(const QString &text)
+{
+    MessageBuilder builder(systemMessage, "["+label_+"] "+text);
+    builder->platform=messagePlatform();
+    builder->channelName=getName();
+    addMessage(builder.release(),MessageContext::Original);
+}
 void PublicLiveChannel::stop()
 {
     stopping_=true;startup_.stop();
@@ -130,6 +137,8 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
         if(type=="donation")text="[Super Chat "+data["formattedAmount"].toString().left(64)+"] "+text;
         if(id.isEmpty()||id.size()>128||login.isEmpty()||user["platform"].toString()!=provider_||text.isEmpty()||text.size()>16000||findMessageByID(id))return;
         MessageBuilder builder;
+        builder->platform=messagePlatform();
+        builder->flags.set(MessageFlag::InvalidReplyTarget);
         builder->id=id;builder->channelName=getName();builder->loginName=login.left(128);
         builder->userID=user["id"].toString().left(128);
         builder->displayName=user["displayName"].toString(login).left(128);
@@ -139,6 +148,7 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
         builder->timestamp=ms>0?QDateTime::fromMSecsSinceEpoch(ms):QDateTime::currentDateTime();
         builder->usernameColor=QColor(getType()==Type::YouTube?"#e27979":"#77c9c1");
         builder.emplace<TimestampElement>(builder->timestamp.time());
+        builder.emplace<TextElement>(provider_=="youtube"?"[YT]":"[TT]",MessageElementFlag::Text,builder->usernameColor);
         builder.emplace<TextElement>(builder->displayName+":",MessageElementFlag::Username,builder->usernameColor);
         builder.emplace<TextElement>(text,MessageElementFlag::Text);
         addMessage(builder.release(),MessageContext::Original);

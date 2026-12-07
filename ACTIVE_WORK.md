@@ -33,3 +33,21 @@ closed; actual linked native dock with real provider received row.
 No real live TikTok qualification, authenticated send/moderation,
 native YouTube emote/badge artwork or merged multi-provider split
 support. Local YouTube config installed. No push.
+
+## Combined public chat sources — 2026-12-07
+
+Expanded the existing MultiChannel picker and resolver to YouTube/TikTok
+in embedded OBS; reuses installed PublicLiveChannel lifecycle, dedups
+resolved channel identity, serializes provider/room in saved layout.
+Explicit message platform metadata and textual [YT]/[TT] row indicators;
+public system notices carry scoped provider identity. No false Twitch
+usercard, own-account highlight or reply routing for public rows.
+Selected public source makes input read-only; selecting Twitch restores
+existing input. Existing bridge observer still admits Twitch/Kick only.
+RED compile test, GREEN linked native dock test with YouTube/TikTok/Twitch,
+duplicate equivalent URL, layout roundtrip, active-source switches and
+identical message ID moderation isolation. Native module build and
+isolated OBS startup/shutdown passed, zero reported OBS leaks. No new
+Chatbus changes. No simultaneous live four-provider probe or authenticated
+public-provider features. Install blocked if OBS is currently open;
+do not close user session. No push.

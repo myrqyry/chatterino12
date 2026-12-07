@@ -23,6 +23,7 @@ public:
     // Also used by controlled protocol tests; no provider access here.
     void receiveEvent(const QJsonObject &event);
 private:
+    void addSystemMessage(const QString &text);
     void stop();
     void consume();
     QProcess process_;

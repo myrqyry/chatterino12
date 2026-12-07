@@ -4,6 +4,7 @@
 #include "common/WindowDescriptors.hpp"
 #include "messages/Message.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/chatbus/PublicLiveChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "util/QCompareTransparent.hpp"
 #include "util/QMagicEnum.hpp"
@@ -77,6 +78,10 @@ ChannelPtr resolveChannel(const MultiChannel::Spec &spec)
             return getApp()->getTwitch()->getOrAddChannel(spec.name);
         case MultiChannel::Platform::Kick:
             return getApp()->getKickChatServer()->getOrCreate(spec.name);
+        case MultiChannel::Platform::YouTube:
+            return PublicLiveChannel::getOrCreate(spec.name, Channel::Type::YouTube);
+        case MultiChannel::Platform::TikTok:
+            return PublicLiveChannel::getOrCreate(spec.name, Channel::Type::TikTok);
     }
     return Channel::getEmpty();
 }
@@ -142,6 +147,10 @@ MultiChannel::MultiChannel(std::span<const Spec> channels,
     for (const auto &spec : channels)
     {
         auto channel = resolveChannel(spec);
+        if (channel->isEmpty() || std::ranges::any_of(this->channels_, [&](const auto &child) { return child.channel == channel; }))
+        {
+            continue;
+        }
         std::vector<pajlada::Signals::ScopedConnection> connections;
         connections.emplace_back(channel->messageAppended.connect(
             [this](const auto &ptr, auto flags) {
@@ -383,6 +392,10 @@ bool platformMatches(MessagePlatform lhs, MultiChannel::Platform rhs) noexcept
             return rhs == MultiChannel::Platform::Twitch;
         case MessagePlatform::Kick:
             return rhs == MultiChannel::Platform::Kick;
+        case MessagePlatform::YouTube:
+            return rhs == MultiChannel::Platform::YouTube;
+        case MessagePlatform::TikTok:
+            return rhs == MultiChannel::Platform::TikTok;
     }
     return false;
 }

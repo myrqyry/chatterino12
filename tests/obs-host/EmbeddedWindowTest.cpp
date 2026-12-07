@@ -19,6 +19,7 @@
 #include "messages/MessageElement.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/chatbus/PublicLiveChannel.hpp"
+#include "util/MultiChannel.hpp"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "common/WindowDescriptors.hpp"
@@ -264,6 +265,49 @@ printf closed > "$0.closed"
         CHECK(ytPicker.findChild<QLineEdit *>("youtubeChannelName")->text()=="AbcdEF12_34");
         split->setChannel(IndirectChannel(channel));host.processEvents();
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        // Four-platform mixer must preserve provider identity and read-only
+        // selection, including same-name channels on different platforms.
+        const std::vector<MultiChannel::Spec> specs{
+            {MultiChannel::Platform::YouTube,"https://youtu.be/AbcdEF12_34"},
+            {MultiChannel::Platform::TikTok,"@AbcdEF12_34"},
+            {MultiChannel::Platform::Twitch,channel->getName()},
+            {MultiChannel::Platform::YouTube,"AbcdEF12_34"}};
+        auto mixed=std::make_shared<MultiChannel>(specs,MultiChannelIndicatorMode::PlatformBadgeAlways);
+        CHECK(mixed->channels().size()==3);
+        CHECK(mixed->channels()[0].channel==yt);
+        CHECK(mixed->channels()[1].channel->getType()==Channel::Type::TikTok);
+        CHECK(mixed->channels()[2].channel->getType()==Channel::Type::Twitch);
+        CHECK(mixed->findMessageByID(u"yt1")->platform==MessagePlatform::YouTube);
+        CHECK(platformMatches(MessagePlatform::YouTube,MultiChannel::Platform::YouTube));
+        CHECK(!platformMatches(MessagePlatform::YouTube,MultiChannel::Platform::Twitch));
+        const auto publicTT=std::dynamic_pointer_cast<PublicLiveChannel>(mixed->channels()[1].channel);
+        CHECK(publicTT);
+        const auto packet=QJsonDocument::fromJson(R"({"type":"message","platform":"tiktok","channelName":"abcdef12_34","origin":"live","timestamp":1001,"message":{"id":"yt1","user":{"platform":"tiktok","id":"UCviewer","username":"viewer"},"text":"TikTok same ID"}})").object();
+        publicTT->receiveEvent(packet);
+        const auto ttRow=publicTT->findMessageByID(u"yt1"),ytRow=yt->findMessageByID(u"yt1");
+        CHECK(ttRow&&ytRow&&ttRow!=ytRow&&ttRow->platform==MessagePlatform::TikTok);
+        auto mixedRows=mixed->getMessageSnapshot();
+        CHECK(std::ranges::find(mixedRows,ttRow)!=mixedRows.end());
+        CHECK(std::ranges::find(mixedRows,ytRow)!=mixedRows.end());
+        publicTT->receiveEvent(QJsonDocument::fromJson(R"({"type":"message-delete","platform":"tiktok","channelName":"abcdef12_34","origin":"live","data":{"messageId":"yt1"}})").object());
+        CHECK(ttRow->flags.has(MessageFlag::Disabled)&&!ytRow->flags.has(MessageFlag::Disabled));
+
+        split->setChannel(IndirectChannel(mixed));host.processEvents();
+        CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        mixed->setActiveChannelIndex(1);host.processEvents();
+        CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        mixed->setActiveChannelIndex(2);host.processEvents();
+        CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        mixed->setActiveChannelIndex(0);host.processEvents();
+        CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        SplitDescriptor mixedDesc;mixedDesc.setChannel(IndirectChannel(mixed));
+        auto restored=std::dynamic_pointer_cast<MultiChannel>(SplitDescriptor::loadFromJSON(mixedDesc.toJson()).decodeChannel().get());
+        CHECK(restored&&restored->channels().size()==3&&restored->channels()[0].channel==yt);
+        CHECK(restored->channels()[1].channel==mixed->channels()[1].channel);
+        CHECK(restored->channels()[0].channel!=restored->channels()[1].channel);
+        split->setChannel(IndirectChannel(channel));host.processEvents();
+        restored.reset();mixed.reset();
+        std::cout<<"Combined public and Twitch channels, platform identity and send target isolation passed"<<std::endl;
         PublicLiveChannel::shutdownAll();CHECK(QFileInfo::exists(ytScript+".closed"));
         yt.reset();
         std::cout<<"YouTube native child pipe, paid messages, read-only input and persistence passed"<<std::endl;

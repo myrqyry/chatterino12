@@ -729,13 +729,19 @@ PinnedMessageWidget *Split::getPinnedBanner() const
 void Split::updateInputPlaceholder()
 {
     auto channel = this->getChannel();
-    this->input_->ui_.textEdit->setReadOnly(channel->getType()==Channel::Type::TikTok||channel->getType()==Channel::Type::YouTube);
+    const auto selected = this->getSelectedChannel();
+    const bool publicReadOnly = selected->getType()==Channel::Type::TikTok||selected->getType()==Channel::Type::YouTube;
+    this->input_->ui_.textEdit->setReadOnly(publicReadOnly);
     if (auto *multiChannel = dynamic_cast<MultiChannel *>(channel.get()))
     {
         const auto *active = multiChannel->activeChannel();
         if (!active)
         {
             this->input_->ui_.textEdit->setPlaceholderText({});
+        }
+        else if (publicReadOnly)
+        {
+            this->input_->ui_.textEdit->setPlaceholderText(active->channel->getDisplayName()+" · read-only");
         }
         else
         {

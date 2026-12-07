@@ -211,3 +211,21 @@ provider to native dock row, and isolated OBS startup/shutdown.
 Optional real-provider probe in obs-host-window-test uses
 CHATTERINO_TEST_YOUTUBE_ROOM, CHATTERINO_TEST_NODE and
 CHATTERINO_TEST_YOUTUBE_ENTRY. It is not run in offline CI.
+
+### Combined chat across four platforms
+
+In the channel picker, choose Multi, then Add and select Twitch, Kick,
+YouTube or TikTok. YouTube and TikTok use the existing local public
+reader configuration. Equivalent room selections share one channel.
+Public chat rows carry explicit [YT] or [TT] labels, and system notices
+retain their provider identity. Selecting a public source as the active
+context disables input; selecting Twitch or Kick restores the existing
+input behavior. Public-provider account actions and bridge exports are
+not enabled by this change.
+
+The native dock fixture verifies combined YouTube/TikTok/Twitch sources,
+layout restoration, repeated room deduplication, active send-context
+changes, and deletion of a TikTok row without affecting a YouTube row
+with the same message ID. Kick uses the existing combined-chat path.
+This is controlled fixture coverage, not simultaneous live four-provider
+qualification.

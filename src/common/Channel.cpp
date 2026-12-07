@@ -61,6 +61,14 @@ Channel::Channel(const QString &name, Type type)
     {
         this->messagePlatform_ = MessagePlatform::Kick;
     }
+    else if (type == Type::YouTube)
+    {
+        this->messagePlatform_ = MessagePlatform::YouTube;
+    }
+    else if (type == Type::TikTok)
+    {
+        this->messagePlatform_ = MessagePlatform::TikTok;
+    }
     else
     {
         this->messagePlatform_ = MessagePlatform::AnyOrTwitch;

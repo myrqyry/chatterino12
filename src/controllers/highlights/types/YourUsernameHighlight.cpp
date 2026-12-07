@@ -81,6 +81,9 @@ HighlightCheck YourUsernameHighlight::buildCheck() const
                     }
                 }
                 break;
+                case MessagePlatform::YouTube:
+                case MessagePlatform::TikTok:
+                    return std::nullopt; // No authenticated public-chat identity.
             }
 
             return highlight.outcome.makeSimpleResult<H>();

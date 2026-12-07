@@ -828,6 +828,9 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 case MessagePlatform::Kick:
                     emote = getKickBadge();
                     break;
+                case MessagePlatform::YouTube:
+                case MessagePlatform::TikTok:
+                    break; // Public chat rows carry their own textual source label.
             }
         }
 

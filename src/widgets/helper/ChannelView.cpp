@@ -1112,7 +1112,7 @@ ChannelPtr ChannelView::inferChannel(const Message &msg,
             return false;
         }
 
-        return nameView.compare(chan.channel->getName(), Qt::CaseInsensitive) ==
+        return nameView.compare(chan.channel->getName(), msg.platform == MessagePlatform::YouTube ? Qt::CaseSensitive : Qt::CaseInsensitive) ==
                0;
     };
 
@@ -2830,6 +2830,7 @@ void ChannelView::mouseReleaseEvent(QMouseEvent *event)
             if (hoverLayoutElement->getFlags().has(
                     MessageElementFlag::Username))
             {
+                if (layout->getMessage()->platform == MessagePlatform::YouTube || layout->getMessage()->platform == MessagePlatform::TikTok) return;
                 const auto userName = hoverLayoutElement->getLink().value;
                 const auto type = this->effectiveSourceChannel()->getType();
                 switch (type)
@@ -3528,6 +3529,7 @@ void ChannelView::showUserInfoPopup(const QString &userName,
         return;
     }
 
+    if (platform == MessagePlatform::YouTube || platform == MessagePlatform::TikTok) return;
     auto *userPopup =
         new UserInfoPopup(getSettings()->autoCloseUserPopup, this->split_);
 

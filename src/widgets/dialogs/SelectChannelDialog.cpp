@@ -60,6 +60,11 @@ public:
             "Twitch", QVariant::fromValue(MultiChannel::Platform::Twitch));
         this->platform->addItem(
             "Kick", QVariant::fromValue(MultiChannel::Platform::Kick));
+        if (getApp()->getArgs().embeddedInHost)
+        {
+            this->platform->addItem("YouTube", QVariant::fromValue(MultiChannel::Platform::YouTube));
+            this->platform->addItem("TikTok", QVariant::fromValue(MultiChannel::Platform::TikTok));
+        }
         layout->addWidget(this->platform);
 
         this->name->setPlaceholderText("Name");
@@ -107,6 +112,9 @@ private:
         auto nameText = this->name->text();
         auto platform =
             this->platform->currentData().value<MultiChannel::Platform>();
+        if (platform == MultiChannel::Platform::YouTube) nameText = publiclive::normalizeYouTubeRoom(nameText);
+        if (platform == MultiChannel::Platform::TikTok) nameText = publiclive::normalizeRoom(nameText);
+        if (nameText.isEmpty()) { this->name->setFocus(); return; }
         if (!nameText.isEmpty())
         {
             this->specAdded(MultiChannel::Spec{
@@ -131,6 +139,12 @@ QListWidgetItem *makeMultiChannelItem(const MultiChannel::Spec &spec)
             break;
         case MultiChannel::Platform::Kick:
             name += u"[K] ";
+            break;
+        case MultiChannel::Platform::YouTube:
+            name += u"[YT] ";
+            break;
+        case MultiChannel::Platform::TikTok:
+            name += u"[TT] ";
             break;
     }
     name += spec.name;
