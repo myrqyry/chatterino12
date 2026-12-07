@@ -175,3 +175,7 @@ aqtinstall.log
 
 # Local event stream access capability (never publish)
 chat-event-bridge.json
+
+# meristem:local-ignore:start
+.meristem/local/
+# meristem:local-ignore:end
