@@ -62,6 +62,7 @@ public:
         /// Misc
         Misc,
         Multi,
+        TikTok,
     };
 
     explicit Channel(const QString &name, Type type);
@@ -244,6 +245,8 @@ constexpr std::optional<std::string_view> qmagicenumSerializedName(
             return "kick";
         case Type::Multi:
             return "multi";
+        case Type::TikTok:
+            return "tiktok";
 
         case Type::None:
         case Type::Direct:

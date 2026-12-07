@@ -155,3 +155,32 @@ reference, not executed by this repository. Windows/macOS qualification
 and release packaging are not yet configured. Dependabot checks active
 module submodules weekly; disabled feature/platform dependencies are kept
 pinned until their builds are qualified.
+
+### TikTok LIVE (local Linux development preview)
+
+In the channel picker, choose **TikTok** and enter a public creator's
+`@username` or TikTok LIVE URL. Chat, confirmed follows/gifts and
+provider message/user removal use the existing native split; the input
+is read-only. Likes/shares/joins do not occupy chat rows. The saved
+layout retains the TikTok room, and duplicate splits share its channel.
+Use the split's **Reconnect** action to retry a disconnected room.
+No authenticated sending, native bridge export or TikTok-specific
+badges/emote artwork is enabled by this initial integration.
+
+For a development installation with the sibling Chatbus checkout,
+build its companion (`cd ../chatbus && pnpm build:companion`), then
+run `./scripts/configure-tiktok-runtime.sh` from this repository.
+The script validates Node 24 and the installed connector 2.4.0 and
+writes a private local path configuration. The module starts and stops
+the helper automatically when its channel is used; no terminal,
+daemon or separate HTTP bridge is necessary. A room may be offline
+or require TikTok signing configuration; provider errors are shown
+in the chat dock. No automated signing retries or API key collection.
+The local helper is a separately installed Chatbus component and is
+not included in the GPL binary package.
+
+Verification: controlled native Qt dock test with a private child
+pipe, exact ID moderation, gift display, read-only input, room
+sharing, layout round trip and EOF teardown; isolated OBS startup
+and shutdown passed. Live TikTok network/signing and Windows/macOS
+remain unqualified.

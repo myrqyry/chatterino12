@@ -8,6 +8,7 @@
 #include "common/QLogging.hpp"
 #include "debug/AssertInGuiThread.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "util/Backup.hpp"
 #include "util/MultiChannel.hpp"
@@ -225,6 +226,8 @@ IndirectChannel SplitDescriptor::decodeChannel() const
                                         .userID = this->kickUserID,
                                         .channelID = this->kickChannelID,
                                     });
+        case Channel::Type::TikTok:
+            return TikTokChannel::getOrCreate(this->channelName_);
         case Channel::Type::Multi: {
             QVarLengthArray<MultiChannel::Spec, 4> specs;
             for (const auto &child : this->children)
@@ -263,6 +266,7 @@ void SplitDescriptor::setChannel(const IndirectChannel &chan)
     {
         case Channel::Type::Twitch:
         case Channel::Type::Misc:
+        case Channel::Type::TikTok:
             this->channelName_ = chan.get()->getName();
             break;
 

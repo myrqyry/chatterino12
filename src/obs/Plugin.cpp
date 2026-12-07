@@ -8,6 +8,7 @@
 #include "obs/ChatBridge.hpp"
 #include "obs/DockContents.hpp"
 #include "providers/IvrApi.hpp"
+#include "providers/tiktok/TikTokChannel.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Resources.hpp"
@@ -39,7 +40,7 @@ OBS_DECLARE_MODULE()
 MODULE_EXPORT const char *obs_module_name(void) { return "Chatterino12"; }
 MODULE_EXPORT const char *obs_module_description(void)
 {
-    return "Native Twitch, Kick and 7TV chat dock";
+    return "Native Twitch, Kick, TikTok and 7TV chat dock";
 }
 
 namespace {
@@ -144,6 +145,7 @@ public:
     {
         if (settingsAction)
             delete settingsAction;
+        TikTokChannel::shutdownAll();
         chatBridge.reset();
         if (application)
         {

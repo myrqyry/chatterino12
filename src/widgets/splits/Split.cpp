@@ -728,6 +728,7 @@ PinnedMessageWidget *Split::getPinnedBanner() const
 void Split::updateInputPlaceholder()
 {
     auto channel = this->getChannel();
+    this->input_->ui_.textEdit->setReadOnly(channel->getType()==Channel::Type::TikTok);
     if (auto *multiChannel = dynamic_cast<MultiChannel *>(channel.get()))
     {
         const auto *active = multiChannel->activeChannel();
@@ -740,6 +741,10 @@ void Split::updateInputPlaceholder()
             this->input_->ui_.textEdit->setPlaceholderText(
                 u"Send message in " % active->channel->getName() % u"...");
         }
+        return;
+    }
+    if (this->getChannel()->getType()==Channel::Type::TikTok){
+        this->input_->ui_.textEdit->setPlaceholderText("TikTok LIVE · read-only");
         return;
     }
     if (this->getChannel()->isKickChannel())
@@ -1252,6 +1257,7 @@ void Split::openInBrowser()
     {
         openStreamUrl("https://kick.com/" + kc->slug());
     }
+    else if(channel->getType()==Channel::Type::TikTok)openStreamUrl("https://www.tiktok.com/@"+channel->getName()+"/live");
 }
 
 void Split::openWhispersInBrowser()

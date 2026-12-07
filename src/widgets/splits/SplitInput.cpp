@@ -581,6 +581,7 @@ void SplitInput::openEmotePopup()
 
 QString SplitInput::handleSendMessage(const std::vector<QString> &arguments)
 {
+    if(this->split_->getSelectedChannel()->getType()==Channel::Type::TikTok)return "TikTok LIVE is read-only";
     ChannelPtr c;
     if (this->replyTarget_)
     {

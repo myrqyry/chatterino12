@@ -18,6 +18,9 @@
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/tiktok/TikTokChannel.hpp"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "common/WindowDescriptors.hpp"
 #include "widgets/Scrollbar.hpp"
 #include <QTextEdit>
@@ -196,6 +199,46 @@ int main(int argc, char **argv)
     auto channel = std::make_shared<Channel>("native-dock-test", Channel::Type::Misc);
     split->setChannel(IndirectChannel(channel));
     channel->addSystemMessage("Native chat renderer test");
+#ifndef Q_OS_WIN
+    {
+        const auto runtime=QDir(paths.settingsDirectory).filePath("tiktok-runtime.json");
+        const auto script=QDir(paths.settingsDirectory).filePath("tiktok-fixture.sh");
+        const auto closed=script+".closed";
+        QFile helper(script);CHECK(helper.open(QIODevice::WriteOnly));
+        helper.write(R"SH(printf '%s\n' '{"type":"state","state":"connected"}' '{"type":"event","event":{"type":"message","platform":"tiktok","channelName":"creator","origin":"live","timestamp":1000,"message":{"id":"7260000000000000001","user":{"platform":"tiktok","id":"7260000000000000002","username":"viewer","displayName":"Viewer"},"text":"TikTok chat fixture"}}}' '{"type":"event","event":{"type":"message","platform":"tiktok","channelName":"creator","origin":"live","timestamp":1000,"message":{"id":"7260000000000000003","user":{"platform":"tiktok","id":"7260000000000000002","username":"viewer","displayName":"Viewer"},"text":"TikTok second row"}}}' '{"type":"event","event":{"type":"donation","platform":"tiktok","channelName":"creator","origin":"live","user":{"username":"viewer"},"data":{"giftName":"Rose","count":3}}}' '{"type":"event","event":{"type":"system","platform":"tiktok","channelName":"creator","origin":"live","data":{"kind":"tiktok-like","count":20}}}' '{"type":"event","event":{"type":"message-delete","platform":"tiktok","channelName":"creator","origin":"live","data":{"messageId":"7260000000000000001"}}}' '{"type":"event","event":{"type":"system","platform":"tiktok","channelName":"creator","origin":"live","data":{"kind":"chat-clear-user","targetUserId":"7260000000000000002"}}}'
+read -r line || :
+printf closed > "$0.closed"
+)SH");
+        helper.close();
+        QFile configFile(runtime);CHECK(configFile.open(QIODevice::WriteOnly));
+        configFile.write(QJsonDocument(QJsonObject{{"node","/bin/sh"},{"entry",script}}).toJson());configFile.close();
+        auto tiktok=TikTokChannel::getOrCreate("@Creator");
+        CHECK(tiktok->getType()==Channel::Type::TikTok);
+        CHECK(!tiktok->isWritable()&&!tiktok->canSendMessage());
+        CHECK(TikTokChannel::getOrCreate("https://www.tiktok.com/@creator/live")==tiktok);
+        split->setChannel(IndirectChannel(tiktok));
+        for(int i=0;i<100&&!tiktok->findMessageByID(u"7260000000000000003");++i){
+            QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+        }
+        auto first=tiktok->findMessageByID(u"7260000000000000001"),second=tiktok->findMessageByID(u"7260000000000000003");
+        CHECK(first&&second&&first->messageText=="TikTok chat fixture");
+        CHECK(first->flags.has(MessageFlag::Disabled)&&second->flags.has(MessageFlag::Disabled));
+        CHECK(tiktok->getLastMessage()->messageText.contains("Rose"));
+        CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        SplitDescriptor descriptor;descriptor.setChannel(IndirectChannel(tiktok));
+        CHECK(descriptor.type_=="tiktok"&&descriptor.channelName_=="creator");
+        CHECK(SplitDescriptor::loadFromJSON(descriptor.toJson()).decodeChannel().get()==tiktok);
+        SelectChannelDialog picker(window);picker.setSelectedChannel(IndirectChannel(tiktok));
+        CHECK(picker.findChild<QLineEdit *>("tiktokChannelName")->text()=="creator");
+        split->setChannel(IndirectChannel(channel));host.processEvents();
+        CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        TikTokChannel::shutdownAll();
+        CHECK(QFileInfo::exists(closed));
+        tiktok.reset();
+        std::cout<<"TikTok native child pipe, moderation, read-only input and persistence passed"<<std::endl;
+    }
+#endif
+
     CHECK(!QFileInfo::exists(QDir(paths.crashdumpDirectory).filePath("chatterino-recovery.json")));
     auto *header = split->findChild<SplitHeader *>();
     CHECK(header);

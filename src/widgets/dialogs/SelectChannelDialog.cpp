@@ -8,6 +8,8 @@
 #include "common/Args.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/tiktok/TikTokChannel.hpp"
+#include "providers/tiktok/TikTokPacket.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
@@ -322,6 +324,17 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
         ui.notebook->addPage(ui.kickPage, "Kick");
     }
+    if(getApp()->getArgs().embeddedInHost){
+        ui.tiktokPage=new QWidget;
+        auto *layout=new QVBoxLayout(ui.tiktokPage);
+        auto *label=new QLabel("Read-only TikTok LIVE chat through local Chatbus. Enter @username or a TikTok LIVE URL.");
+        label->setWordWrap(true);layout->addWidget(label);
+        ui.tiktokName=new QLineEdit;
+        ui.tiktokName->setPlaceholderText("@username");
+        ui.tiktokName->setObjectName("tiktokChannelName");
+        layout->addWidget(ui.tiktokName);layout->addStretch(1);
+        ui.notebook->addPage(ui.tiktokPage,"TikTok");
+    }
     // Multi
     {
         ui.multiPage = new QWidget;
@@ -409,6 +422,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
 void SelectChannelDialog::ok()
 {
+    if(ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage)&&tiktok::normalizeRoom(ui_.tiktokName->text()).isEmpty()){ui_.tiktokName->setFocus();return;}
     // accept and close
     this->hasSelectedChannel_ = true;
     this->close();
@@ -472,6 +486,9 @@ void SelectChannelDialog::setSelectedChannel(
             this->ui_.notebook->select(this->ui_.kickPage);
         }
         break;
+        case Channel::Type::TikTok:
+            if(ui_.tiktokPage){ui_.tiktokName->setText(channel->getName());ui_.notebook->select(ui_.tiktokPage);}
+            break;
         case Channel::Type::Multi: {
             const auto *mc = dynamic_cast<const MultiChannel *>(channel.get());
             if (mc)
@@ -505,6 +522,8 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
     {
         return this->selectedChannel_;
     }
+
+    if (ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage))return TikTokChannel::getOrCreate(ui_.tiktokName->text());
 
     if (this->ui_.notebook->isSelected(this->ui_.kickPage))
     {
