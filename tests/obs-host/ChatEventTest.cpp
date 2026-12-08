@@ -62,6 +62,11 @@ int main(int argc,char **argv)
     CHECK(channelKey("twitch","MyChannel")=="twitch:mychannel");
     CHECK(channelKey("kick","not valid").isEmpty());
     CHECK(channelKey("private","room").isEmpty());
+    CHECK(channelKey("youtube","AbcdEF12_34")=="youtube:AbcdEF12_34");
+    CHECK(channelKey("youtube","@Creator.Name")=="youtube:@creator.name");
+    CHECK(channelKey("tiktok","@Room.Name")=="tiktok:room.name");
+    CHECK(channelKey("youtube","not valid").isEmpty());
+    CHECK(channelKey("tiktok","room:name").isEmpty());
     auto clear=controlEvent("kick","room","clear",{});
     CHECK(clear["data"].toObject()["kind"].toString()=="chat-clear");
     CHECK(controlEvent("twitch","room","delete","automod_secret").isEmpty());

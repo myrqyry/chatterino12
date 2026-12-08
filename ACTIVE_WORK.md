@@ -173,3 +173,27 @@ Real @lofigirl native chat and teardown passed; no artwork-bearing
 message observed during the bounded probe, so live CDN decoding and
 visual appearance are not independently qualified. No authenticated
 provider actions. Continue public main; no push requested.
+
+## Four-platform native event bridge — 2026-12-07
+
+Public YouTube/TikTok readers now export admitted messages, confirmed
+gift/follow/paid observations and exact moderation targets through
+the existing structured host observer, scoped libobs signal and SSE.
+Canonical scopes preserve case-sensitive YouTube IDs and normalize
+handles. No automatic sharing, raw payload export, guessed moderation,
+external public-provider send/reconnect or public-provider Twitch
+identity/paint lookup. Parser-resolved emote spans preserve rich
+message projection; query-bearing artwork is excluded from export.
+Existing legacy discovery catalog remains Twitch/Kick only to avoid
+breaking deployed consumers; explicit public scope grants work.
+Consumer-side discovery/rendering for the new scopes remains to be
+qualified separately. Mixed-text TikTok emote positions not changed.
+
+RED scope contract then GREEN; real linked Channel admission -> libobs
+signal and TCP integration tested same IDs across platforms, unshared
+case-variant room, replay rejection, raw-field exclusion, exact
+deletion/user removal, gift dedup and paid emote projection. Standalone
+stream tests cover canonical scopes, grant isolation and catalog
+compatibility. All nine host test groups and isolated OBS smoke passed
+(zero reported libobs leaks). No new real provider-to-consumer soak.
+Continue public main. No push requested.

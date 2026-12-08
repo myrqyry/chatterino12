@@ -20,7 +20,8 @@ public:
     static void emitStructured(const Channel &channel,QJsonObject event)
     {
         if(QCoreApplication::instance() && QThread::currentThread()==QCoreApplication::instance()->thread() &&
-           structured_ && !event.isEmpty() && (channel.getType()==Channel::Type::Twitch || channel.getType()==Channel::Type::Kick))
+           structured_ && !event.isEmpty() && (channel.getType()==Channel::Type::Twitch || channel.getType()==Channel::Type::Kick ||
+            channel.getType()==Channel::Type::YouTube || channel.getType()==Channel::Type::TikTok))
             structured_(channel,std::move(event));
     }
     static void set(Callback cb) { callback_=std::move(cb); }

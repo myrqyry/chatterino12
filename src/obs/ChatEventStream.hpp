@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "obs/ChatScope.hpp"
 #include <QHash>
 #include <QMessageAuthenticationCode>
 #include <QJsonDocument>
@@ -210,7 +211,8 @@ private:
                 if(catalogEnabled_)
                 {
                     auto sorted=QStringList(discoveryChannels_.values());sorted.sort();
-                    for(const auto &channel:sorted)channels.append(channel);
+                    for(const auto &channel:sorted)
+                        if(channel.startsWith("twitch:")||channel.startsWith("kick:"))channels.append(channel);
                 }
                 replyJson(s,cors,QJsonObject{{"service","chatterino7-v1"},{"version",1},
                     {"transport","sse"},{"readOnly",true},{"channels",channels},{"catalogEnabled",catalogEnabled_}});
@@ -238,8 +240,7 @@ private:
             if(key=="token" && !hasToken){hasToken=true;suppliedToken=value.toUtf8();}
             else if(key=="channel" && !hasChannel)
             {
-                static const QRegularExpression valid("^(twitch|kick):[a-z0-9_-]{1,100}$");
-                if(!valid.match(value).hasMatch()){reject(s,403);return;}
+                if(!canonicalScope(value)){reject(s,403);return;}
                 selected=value;hasChannel=true;
             }
             else {reject(s,403);return;}

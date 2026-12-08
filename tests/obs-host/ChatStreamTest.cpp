@@ -105,6 +105,23 @@ int main(int argc,char **argv)
     CHECK(request(target,"http://absolute").contains("403"));
 
     CHECK(request(pt,"https://myrqyry.github.io").contains("403"));
+    // Public-video IDs are case-sensitive. Existing catalog clients still
+    // see the legacy provider list, but explicit shared-room grants work.
+    stream.setDiscoveryChannels({"twitch:room","youtube:AbcdEF12_34","tiktok:room.name"},true);
+    auto oldCatalog=request("/discover","https://myrqyry.github.io");
+    CHECK(oldCatalog.contains("twitch:room")&&!oldCatalog.contains("youtube:")&&!oldCatalog.contains("tiktok:"));
+    auto ytGrant=request("/discover?channel=youtube%3AAbcdEF12_34","https://myrqyry.github.io");
+    auto ytBody=QJsonDocument::fromJson(ytGrant.mid(ytGrant.indexOf("\r\n\r\n")+4)).object();
+    auto ytEndpoint=QUrl(ytBody["endpoint"].toString());
+    CHECK(ytBody["channel"].toString()=="youtube:AbcdEF12_34");
+    auto ytPath=ytEndpoint.path(QUrl::FullyEncoded).toUtf8()+"?"+ytEndpoint.query(QUrl::FullyEncoded).toUtf8()+"&channel=youtube%3AAbcdEF12_34";
+    CHECK(request(ytPath,"https://myrqyry.github.io").contains("text/event-stream"));
+    CHECK(request(QByteArray(ytPath).replace("AbcdEF12_34","abcdef12_34"),"https://myrqyry.github.io").contains("403"));
+    CHECK(request("/discover?channel=tiktok%3Aroom.name","https://myrqyry.github.io").contains("chatterino7-v1"));
+    CHECK(request("/discover?channel=tiktok%3Aother","https://myrqyry.github.io").contains("403"));
+    CHECK(request("/events?token=test-token&channel=tiktok%3Aroom.name","http://localhost:5219").contains("text/event-stream"));
+    CHECK(request("/events?token=test-token&channel=youtube%3A%40creator.name","http://localhost:5219").contains("text/event-stream"));
+    CHECK(request("/events?token=test-token&channel=youtube%3Ainvalid","http://localhost:5219").contains("403"));
     stream.stop();
     CHECK(until([&]{return good.state()==QAbstractSocket::UnconnectedState;}));
     std::cout<<"Loopback event stream: access control, event delivery, shutdown passed\n";

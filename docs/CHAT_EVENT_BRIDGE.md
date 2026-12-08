@@ -6,9 +6,10 @@ Both outputs and incoming actions are disabled by default.
 
 ## Setup
 
-1. Open the desired Twitch/Kick channels in Chatterino7.
+1. Open the desired channels in Chatterino12.
 2. Click the chat dock gear or **Tools → Chatterino12 Settings** in OBS.
-3. Enter the channels to share (comma-separated, e.g. `twitch:example, kick:example`).
+3. Enter the channels to share (comma-separated, e.g.
+   `twitch:example, kick:example, youtube:@creator, tiktok:creator`).
 4. Enable the read-only local overlay stream and **Allow Overlay Kit automatic
    discovery for shared channels**, then OK. Native OBS events are optional.
    Keep the default port 5220 for ordinary URL discovery. Optionally enable
@@ -70,6 +71,33 @@ Each event carries a session-local `bridgeSequence` and cumulative
 sequence gaps from other channels; these fields do not implement replay or
 guaranteed delivery. SSE open means local transport connected, not verified
 provider connection health.
+
+## Public YouTube and TikTok channels
+
+The native signal and SSE producer now support the four public provider
+scopes. YouTube handles are lowercased but video and UC channel IDs are
+case-sensitive. TikTok usernames are lowercased, with optional leading
+@ removed; periods and underscores are supported. Sharing is explicit
+and uses the same allowlist and token rules as Twitch/Kick.
+Use the exact scope in the event stream channel parameter. Explicit
+discovery grants are also available for shared public scopes.
+The legacy discovery catalog still lists only Twitch/Kick for compatibility
+with deployed Overlay Kit readers; the new scopes need a corresponding
+consumer update before automatic selection is available there.
+
+Public chat export includes admitted message text, resolved public artwork,
+confirmed TikTok gifts/follows, YouTube paid messages/sticker notices and
+exact message/user removal observations. No provider raw payload, account
+credentials, private chat, history or guessed ban is exported. CDN artwork
+with query parameters is omitted rather than exposing potentially signed
+URLs. External public-provider send/reconnect actions are rejected;
+reconnect in the dock. Local overlay-clear remains a presentation-only
+action under the existing action permission. No public-provider 7TV
+username paint lookup is performed. The actual linked OBS signal and TCP
+fixtures verify case-sensitive scope, isolated same-ID rows, private
+payload exclusion, deduplicated gifts, paid-message artwork and exact
+moderation targets. Current live provider-to-consumer integration and
+mixed-text TikTok emote positions remain separately unqualified.
 
 ## Native OBS signal interface
 

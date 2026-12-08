@@ -144,9 +144,12 @@ public:
 
     void enqueue(const Channel &ch,QJsonObject event)
     {
-        const QString platform=ch.getType()==Channel::Type::Kick?"kick":"twitch";
+        const QString platform=ch.getType()==Channel::Type::Kick?"kick":
+            ch.getType()==Channel::Type::YouTube?"youtube":
+            ch.getType()==Channel::Type::TikTok?"tiktok":
+            ch.getType()==Channel::Type::Twitch?"twitch":QString{};
         const auto channel=ch.getName();
-        if(event.isEmpty() || (!config_.signals && !stream_.listening()) ||
+        if(platform.isEmpty() || event.isEmpty() || (!config_.signals && !stream_.listening()) ||
            !config_.channels.contains(channelKey(platform,channel)) ||
            event["platform"].toString()!=platform ||
            channelKey(platform,event["channelName"].toString())!=channelKey(platform,channel))return;
@@ -231,7 +234,7 @@ public:
         form->addRow(description);
         auto *channels = new QLineEdit(d);
         channels->setObjectName("bridgeSharedChannels");
-        channels->setPlaceholderText("twitch:mychannel, kick:mychannel");
+        channels->setPlaceholderText("twitch:name, kick:name, youtube:@handle, tiktok:name");
         auto *signals = new SCheckBox("Broadcast native OBS events",d);
         auto *stream = new SCheckBox("Enable read-only local overlay stream",d);
         auto *discovery = new SCheckBox("Allow Overlay Kit automatic discovery for shared channels",d);
@@ -272,7 +275,7 @@ public:
             {
                 const auto parts=item.trimmed().split(':');
                 if(parts.size()!=2 || channelKey(parts[0],parts[1]).isEmpty())
-                {status->setText("Use comma-separated twitch:name or kick:name entries.");return false;}
+                {status->setText("Use comma-separated twitch:name, kick:name, youtube:@handle or video/channel ID, tiktok:name entries.");return false;}
                 next.channels.insert(channelKey(parts[0],parts[1]));
             }
             if(next.channels.size()>32){status->setText("Select at most 32 channels.");return false;}
@@ -492,7 +495,7 @@ private:
         const auto platform=event["platform"].toString(),channel=event["channelName"].toString();
         const auto scope=channelKey(platform,channel);
         if(!config_.channels.contains(scope))return;
-        observePublishedIdentity(event,scope);
+        if(platform=="twitch"||platform=="kick")observePublishedIdentity(event,scope);
         if(stream_.listening())stream_.publish(bytes,scope);
         if(!handler_ || !config_.signals)return;
         calldata_t cd;calldata_init(&cd);
@@ -558,7 +561,8 @@ private:
         std::shared_ptr<Channel> ch;
         const auto normalized=key.section(':',1);
         if(key.startsWith("twitch:"))ch=app->getTwitch()->getChannelOrEmpty(normalized);
-        else ch=app->getKickChatServer()->findBySlug(normalized);
+        else if(key.startsWith("kick:"))ch=app->getKickChatServer()->findBySlug(normalized);
+        else {result(id,false,"public chat is read-only; reconnect in its dock");return;}
         if(!ch || ch->isEmpty()){result(id,false,"channel not connected");return;}
         auto now=QDateTime::currentMSecsSinceEpoch();
         const auto rateKey=key+":"+action;

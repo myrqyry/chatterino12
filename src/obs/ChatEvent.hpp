@@ -2,6 +2,9 @@
 #pragma once
 
 #include "messages/Emote.hpp"
+#include "obs/ChatScope.hpp"
+#include "providers/chatbus/PublicChatArtwork.hpp"
+
 #include "messages/Image.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
@@ -13,21 +16,12 @@
 #include <optional>
 
 namespace chatterino::obschat {
-inline QString channelKey(QString platform, QString name)
-{
-    platform = platform.toLower();
-    name = name.trimmed().toLower();
-    static const QRegularExpression valid("^[a-z0-9_-]{1,100}$");
-    if ((platform != "twitch" && platform != "kick") || !valid.match(name).hasMatch())
-        return {};
-    return platform + ":" + name;
-}
-
 inline QJsonObject envelope(const QString &platform, const QString &channel,
                             const QString &type, qint64 timestamp)
 {
-    if (channelKey(platform, channel).isEmpty()) return {};
-    return {{"type",type},{"platform",platform},{"channelName",channel.toLower()},
+    const auto scope=channelKey(platform, channel);
+    if (scope.isEmpty()) return {};
+    return {{"type",type},{"platform",scope.section(':',0,0)},{"channelName",scope.section(':',1)},
             {"timestamp",timestamp},{"origin","live"}};
 }
 
@@ -38,6 +32,10 @@ inline QString publicImage(const QString &value)
         url.hasFragment() || !url.userInfo().isEmpty() || url.port(-1) != -1)
         return {};
     const auto host = url.host();
+    if(publiclive::isYouTubeArtworkUrl(url) && host!="www.gstatic.com")return url.toString(QUrl::FullyEncoded);
+    for(const auto &suffix:{"tiktokcdn.com","tiktokcdn-us.com","tiktokcdn-eu.com","byteoversea.com","ibytedtos.com","muscdn.com","byteimg.com"})
+        if(host==suffix||host.endsWith("."+QString::fromLatin1(suffix)))return url.toString(QUrl::FullyEncoded);
+
     // Twitch bits CDN is a single explicit distribution, not arbitrary CloudFront.
     if(host=="d3aqoihi2n8ty8.cloudfront.net" && url.path().startsWith("/actions/"))return url.toString(QUrl::FullyEncoded);
     // Public provider CDN assets only. Never export local files, authenticated
@@ -70,7 +68,9 @@ inline QJsonObject artwork(const EmotePtr &emote)
     if (url.isEmpty()) return {};
     auto host=QUrl(url).host();
     QString provider="custom";
-    if (host.endsWith("jtvnw.net") || host.endsWith("twitchcdn.net") || host=="d3aqoihi2n8ty8.cloudfront.net") provider="twitch";
+    if(publiclive::isYouTubeArtworkUrl(QUrl(url)))provider="youtube";
+    else if(host.contains("tiktokcdn")||host.endsWith("byteoversea.com")||host.endsWith("ibytedtos.com")||host.endsWith("muscdn.com")||host.endsWith("byteimg.com"))provider="tiktok";
+    else if (host.endsWith("jtvnw.net") || host.endsWith("twitchcdn.net") || host=="d3aqoihi2n8ty8.cloudfront.net") provider="twitch";
     else if(host.endsWith("7tv.app") || host.endsWith("7tv.io")) provider="7tv";
     else if(host.endsWith("betterttv.net")) provider="bttv";
     else if(host.endsWith("frankerfacez.com")) provider="ffz";
@@ -283,14 +283,14 @@ inline QJsonObject messageEvent(const QString &platform,const QString &channel,
         {
             auto art=artwork(badge->getEmote());
             if(!art.isEmpty()) badges.append(QJsonObject{
-                {"id",art["id"]},{"name",art["code"]},{"provider",art["provider"]},{"scope",art["provider"]=="twitch"||art["provider"]=="kick"?"native":"user"},{"images",art["images"]},{"url",art["url"]}});
+                {"id",art["id"]},{"name",art["code"]},{"provider",art["provider"]},{"scope",art["provider"]=="twitch"||art["provider"]=="kick"||art["provider"]=="youtube"||art["provider"]=="tiktok"?"native":"user"},{"images",art["images"]},{"url",art["url"]}});
         }
     }
     user["badges"]=badges;
     QJsonObject traits{{"highlighted",m.flags.has(MessageFlag::RedeemedHighlight)},
                        {"firstMessage",m.flags.has(MessageFlag::FirstMessage)}};
     if(m.flags.has(MessageFlag::Action)) traits["messageType"]="action";
-    QJsonObject message{{"id",m.id},{"platform",platform},{"channelName",channel.toLower()},
+    QJsonObject message{{"id",m.id},{"platform",platform},{"channelName",out["channelName"]},
                         {"user",user},{"text",m.messageText},{"fragments",fragments(m)},
                         {"timestamp",timestamp},{"traits",traits}};
     if(m.replyParent && !privateFlags(m.replyParent->flags))

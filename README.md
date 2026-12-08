@@ -166,8 +166,9 @@ layout retains the TikTok room, and duplicate splits share its channel.
 Use the split's **Reconnect** action to retry a disconnected room.
 Native role badges, provider-supplied badge artwork and emote-only
 messages use the existing chat renderer. Mixed-text TikTok emote
-positions are not yet qualified. No authenticated sending or native
-bridge export.
+positions are not yet qualified. Public chat, confirmed gifts/follows and
+moderation observations are available through the opt-in native event bridge.
+No authenticated sending.
 
 TikTok now uses native C++ room resolution, anonymous session setup,
 WebSocket and bounded protobuf/gzip decoding. No Node.js, Chatbus,

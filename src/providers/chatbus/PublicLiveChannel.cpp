@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "providers/chatbus/PublicLivePacket.hpp"
+#include "obs/ChatEvent.hpp"
+#include "util/ChatEventObserver.hpp"
 #include "providers/chatbus/PublicChatArtwork.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
@@ -108,6 +110,8 @@ void appendFragments(MessageBuilder &builder,const QString &provider,const QJson
         return;
     }
     if(!prefix.isEmpty())appendLiteral(builder,prefix);
+    builder.message().emoteSpans.emplace();
+    qsizetype offset=prefix.size();
     int images=0;
     for(const auto &value:fragments){
         const auto f=value.toObject();
@@ -117,7 +121,9 @@ void appendFragments(MessageBuilder &builder,const QString &provider,const QJson
         if(image&&text.size()<=128){
             ++images;
             builder.emplace<EmoteElement>(image,MessageElementFlag::Emote)->setTrailingSpace(false);
+            builder.recordEmoteSpan(offset,text.size());
         }else appendLiteral(builder,text);
+        offset+=text.size();
     }
 }
 
@@ -251,14 +257,33 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
     if(event["platform"].toString()!=provider_||event["channelName"].toString()!=getName()||event["origin"].toString()!="live")return;
     const auto type=event["type"].toString();
     const auto data=event["data"].toObject();
+    auto publish=[&](QJsonObject output){
+        if(output.isEmpty()||!ChatEventObserver::hasStructured())return;
+        const auto channelId=event["channelId"].toString();
+        if(!channelId.isEmpty()&&channelId.size()<=128){
+            output["channelId"]=channelId;
+            if(output["message"].isObject()){
+                auto message=output["message"].toObject();
+                message["channelId"]=channelId;output["message"]=message;
+            }
+        }
+        ChatEventObserver::emitStructured(*this,std::move(output));
+    };
+    auto control=[&](QString kind,QJsonObject fields){
+        if(!ChatEventObserver::hasStructured())return;
+        auto output=obschat::envelope(provider_,getName(),kind,
+            event["timestamp"].toInteger(QDateTime::currentMSecsSinceEpoch()));
+        output["data"]=fields;publish(output);
+    };
     if(type=="message-delete"){
         const auto id=data["messageId"].toString();
-        if(!id.isEmpty())disableMessage(id);
+        if(!id.isEmpty()&&id.size()<=128){disableMessage(id);control("message-delete",{{"messageId",id}});}
         return;
     }
     if(type=="system"&&data["kind"].toString()=="chat-clear-user"){
-        const auto id=data["targetUserId"].toString();if(id.isEmpty())return;
+        const auto id=data["targetUserId"].toString();if(id.isEmpty()||id.size()>128)return;
         for(const auto &m:getMessageSnapshot())if(m->userID==id&&!m->id.isEmpty())disableMessage(m->id);
+        control("system",{{"kind","chat-clear-user"},{"targetUserId",id}});
         return;
     }
     if(type=="message"||(type=="donation"&&provider_=="youtube"&&event["message"].isObject())){
@@ -283,7 +308,16 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
         appendBadges(builder,provider_,user);
         builder.emplace<TextElement>(builder->displayName+":",MessageElementFlag::Username,builder->usernameColor);
         appendFragments(builder,provider_,message,prefix);
-        addMessage(builder.release(),MessageContext::Original);
+        auto row=builder.release();
+        addMessage(row,MessageContext::Original);
+        if(ChatEventObserver::hasStructured()){
+            auto output=obschat::messageEvent(provider_,getName(),*row,std::nullopt);
+            if(!output.isEmpty()&&type=="donation"){
+                output["type"]="donation";
+                output["data"]=QJsonObject{{"kind","super-chat"},{"formattedAmount",data["formattedAmount"].toString().left(64)}};
+            }
+            publish(std::move(output));
+        }
         return;
     }
     const auto actor=event["user"].toObject();
@@ -295,6 +329,27 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
         const auto gift=data["giftName"].toString("gift").left(128);
         const auto count=data["count"].toInt();
         if(count>0)addSystemMessage(name+" sent "+QString::number(count)+" × "+gift);
+    }
+    if(ChatEventObserver::hasStructured()&&!name.isEmpty()&&
+        (actor["platform"].toString().isEmpty()||actor["platform"].toString()==provider_)){
+        QJsonObject fields;
+        bool valid=type=="follow"&&provider_=="tiktok";
+        if(type=="donation"&&provider_=="youtube"){
+            const auto amount=data["formattedAmount"].toString().left(64);
+            valid=!amount.isEmpty();
+            fields={{"kind",data["kind"].toString()=="super-sticker"?"super-sticker":"super-chat"},{"formattedAmount",amount}};
+        }else if(type=="donation"&&provider_=="tiktok"){
+            const auto count=data["count"].toInt();
+            valid=count>0&&count<=1000000;
+            fields={{"giftName",data["giftName"].toString("gift").left(128)},{"count",count}};
+        }
+        if(valid){
+            auto output=obschat::envelope(provider_,getName(),type,event["timestamp"].toInteger(QDateTime::currentMSecsSinceEpoch()));
+            const auto id=event["id"].toString();if(!id.isEmpty()&&id.size()<=128)output["id"]=id;
+            output["user"]=QJsonObject{{"platform",provider_},{"id",actor["id"].toString().left(128)},
+                {"username",actor["username"].toString(name).left(128)},{"displayName",name}};
+            output["data"]=fields;publish(std::move(output));
+        }
     }
     // Likes, joins and shares are audience evidence, not chat rows.
 }

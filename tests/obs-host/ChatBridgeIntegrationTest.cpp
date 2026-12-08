@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "obs/ChatBridge.hpp"
+#include "providers/chatbus/PublicLiveChannel.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/Window.hpp"
 #include <QLineEdit>
@@ -382,7 +383,7 @@ int main(int argc,char **argv)
             CHECK(click("Ok"));CHECK(!dialog->isVisible());
             CHECK(readConfig()["channels"].toArray().contains("twitch:extra"));
             SettingsDialog::showDialog(&window);
-            channels->setText("twitch:room,kick:room");
+            channels->setText("twitch:room,kick:room,youtube:AbcdEF12_34,tiktok:room.name");
             CHECK(click("Ok"));
             CHECK(!readConfig()["channels"].toArray().contains("twitch:extra"));
         }
@@ -602,6 +603,60 @@ int main(int argc,char **argv)
         while(settle.elapsed()<1800){QCoreApplication::processEvents();QThread::msleep(5);}
         CHECK(captured.events.size()==14);
         paints->clearPaintFromUsers("fixture-paint",lateUsers);
+        // Exercise the actual public channel admission path, with no provider
+        // network connection. Same IDs in different platforms must not collide.
+        auto yt=std::make_shared<PublicLiveChannel>("AbcdEF12_34",Channel::Type::YouTube);
+        auto tt=std::make_shared<PublicLiveChannel>("room.name",Channel::Type::TikTok);
+        auto unshared=std::make_shared<PublicLiveChannel>("abcdef12_34",Channel::Type::YouTube);
+        auto row=[](QString platform,QString room){
+            return QJsonObject{{"platform",platform},{"channelName",room},{"origin","live"},
+                {"type","message"},{"timestamp",1000},{"raw","PRIVATE_RAW_FIXTURE"},
+                {"message",QJsonObject{{"id","same-id"},{"text","public native chat"},
+                    {"user",QJsonObject{{"platform",platform},{"id","viewer-id"},{"username","viewer"},{"raw","PRIVATE_USER_FIXTURE"}}}}}};
+        };
+        auto y=row("youtube","AbcdEF12_34");
+        yt->receiveEvent(y);yt->receiveEvent(y);
+        tt->receiveEvent(row("tiktok","room.name"));
+        unshared->receiveEvent(row("youtube","abcdef12_34"));
+        auto replay=row("youtube","AbcdEF12_34");replay["origin"]="replay";yt->receiveEvent(replay);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=16;}));
+        CHECK(captured.events.size()==16);
+        CHECK(captured.events[14]["channelName"].toString()=="AbcdEF12_34");
+        CHECK(captured.events[15]["platform"].toString()=="tiktok");
+        CHECK(!wire.contains("PRIVATE_RAW_FIXTURE")&&!wire.contains("PRIVATE_USER_FIXTURE"));
+        QJsonObject deletion{{"platform","tiktok"},{"channelName","room.name"},{"origin","live"},{"type","message-delete"},
+            {"data",QJsonObject{{"messageId","same-id"}}}};
+        tt->receiveEvent(deletion);
+        CHECK(until([&]{return captured.events.size()==17;}));
+        CHECK(captured.events.back()["data"].toObject()["messageId"].toString()=="same-id");
+        CHECK(yt->findMessageByID(u"same-id")&&!yt->findMessageByID(u"same-id")->flags.has(MessageFlag::Disabled));
+        CHECK(tt->findMessageByID(u"same-id")->flags.has(MessageFlag::Disabled));
+        QJsonObject clearUser{{"platform","youtube"},{"channelName","AbcdEF12_34"},{"origin","live"},{"type","system"},
+            {"data",QJsonObject{{"kind","chat-clear-user"},{"targetUserId","viewer-id"}}}};
+        yt->receiveEvent(clearUser);
+        CHECK(until([&]{return captured.events.size()==18;}));
+        CHECK(captured.events.back()["data"].toObject()["targetUserId"].toString()=="viewer-id");
+        auto gift=QJsonObject{{"platform","tiktok"},{"channelName","room.name"},{"origin","live"},
+            {"type","donation"},{"id","gift-1"},{"channelId","123456"},
+            {"user",QJsonObject{{"platform","tiktok"},{"id","viewer-id"},{"username","viewer"}}},
+            {"data",QJsonObject{{"giftName","Rose"},{"count",3},{"raw","PRIVATE_GIFT_FIXTURE"}}}};
+        tt->receiveEvent(gift);tt->receiveEvent(gift);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=19;}));
+        CHECK(captured.events.size()==19);
+        CHECK(captured.events.back()["type"].toString()=="donation");
+        CHECK(captured.events.back()["data"].toObject()["count"].toInt()==3);
+        CHECK(!wire.contains("PRIVATE_GIFT_FIXTURE"));
+        auto paid=row("youtube","AbcdEF12_34");
+        auto msg=paid["message"].toObject();msg["id"]="paid-row";msg["text"]="Thank you :wave:!";
+        msg["fragments"]=QJsonArray{QJsonObject{{"text","Thank you "}},QJsonObject{{"text",":wave:"},{"imageUrl","https://yt3.ggpht.com/test=s32"}},QJsonObject{{"text","!"}}};
+        paid["message"]=msg;paid["type"]="donation";paid["data"]=QJsonObject{{"kind","super-chat"},{"formattedAmount","$5.00"}};
+        yt->receiveEvent(paid);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=20;}));
+        CHECK(captured.events.size()==20&&captured.events.back()["type"].toString()=="donation");
+        CHECK(captured.events.back()["data"].toObject()["formattedAmount"].toString()=="$5.00");
+        const auto fragments=captured.events.back()["message"].toObject()["fragments"].toArray();
+        CHECK(fragments.size()==3&&fragments[1].toObject()["emote"].toObject()["provider"].toString()=="youtube");
+        std::cout<<"Public native provider scoped chat and moderation bridge passed"<<std::endl;
         channel.reset();other.reset();whispers.reset();
         }
     }
