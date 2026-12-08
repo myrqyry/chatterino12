@@ -266,3 +266,26 @@ host groups and isolated OBS smoke passed, zero reported libobs leaks.
 The added popup regression passed on a subsequent test-only rebuild.
 No live network URL resolution or broad responsive visual audit.
 Continue public main. No push requested.
+
+## Saved rooms — 2026-12-07
+
+Channel picker now has a compact Saved rooms menu for favorites and
+recent confirmed individual rooms. Explicit favorite/unfavorite actions
+persist independently of picker confirmation. Selecting a saved entry
+fills the correct provider field without connecting until OK. Recent
+history records only confirmed valid individual scopes, deduplicates
+and retains the latest 32. Favorites are independently bounded at 32.
+Clear recent rooms leaves favorites intact. Canonical YouTube ID case
+preserved; no account or sharing configuration changes. Local profile
+saved-chat-rooms.ini uses Qt atomic settings persistence. Existing
+streamer mode hides the menu and suppresses new history while active.
+Combined layouts remain separate; no automatic recording of their
+child rooms or layout restoration.
+
+RED/GREEN linked dock verifies menu, remembered room, favorite toggle,
+clear history preserving favorite, new picker persistence, explicit
+confirmation, stored canonical data, streamer mode transition and
+suppressed history. All nine linked host groups and isolated OBS smoke
+passed; zero reported libobs leaks. No independent visual inspection
+or process-restart test. Existing OBS session preserved. Continue
+public main; no push requested.

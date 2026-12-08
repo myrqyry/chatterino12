@@ -113,6 +113,8 @@ private:
     ChannelPtr selectedChannel_;
     bool hasSelectedChannel_ = false;
 
+    QString selectedRoomKey() const;
+    void selectRoomKey(const QString &key);
     void ok();
     friend class EventFilter;
 

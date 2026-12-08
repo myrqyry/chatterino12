@@ -44,6 +44,9 @@
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/hotkeys/Hotkey.hpp"
 #include <QMenu>
+#include <QSettings>
+#include <QToolButton>
+#include "singletons/StreamerMode.hpp"
 #include "obs/DockContents.hpp"
 #include "providers/IvrApi.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -383,6 +386,63 @@ printf closed > "$0.closed"
         field->setText("https://youtube.com.evil.invalid/watch?v=AbcdEF12_34");
         ok->click();CHECK(!ytPicker.hasSeletedChannel());
         ytPicker.close();
+        {
+            SelectChannelDialog saved(window);
+            saved.setSelectedChannel(IndirectChannel(channel));saved.show();host.processEvents();
+            auto *menu=saved.findChild<QMenu *>("savedChannelMenu");
+            CHECK(menu);
+            auto action=[&](const QString &name)->QAction *{
+                QMetaObject::invokeMethod(menu,"aboutToShow",Qt::DirectConnection);
+                for(auto *a:menu->actions())if(a->text()==name)return a;
+                return nullptr;
+            };
+            auto *recent=action("YouTube: AbcdEF12_34");CHECK(recent);
+            recent->trigger();
+            CHECK(saved.findChild<QLineEdit *>("youtubeChannelName")->text()=="AbcdEF12_34");
+            CHECK(!saved.hasSeletedChannel());
+            auto *pin=action("Favorite selected room");CHECK(pin&&pin->isEnabled());pin->trigger();
+            CHECK(action("Unfavorite selected room"));
+            auto *clear=action("Clear recent rooms");CHECK(clear);clear->trigger();
+            CHECK(action("YouTube: AbcdEF12_34")); // favorite survives history deletion
+            saved.close();
+            SelectChannelDialog reopened(window);reopened.setSelectedChannel(IndirectChannel(channel));
+            auto *fresh=reopened.findChild<QMenu *>("savedChannelMenu");CHECK(fresh);
+            QMetaObject::invokeMethod(fresh,"aboutToShow",Qt::DirectConnection);
+            QAction *favorite=nullptr;
+            for(auto *a:fresh->actions())if(a->text()=="YouTube: AbcdEF12_34")favorite=a;
+            CHECK(favorite);favorite->trigger();
+            CHECK(!reopened.hasSeletedChannel());
+            reopened.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+            CHECK(reopened.hasSeletedChannel()&&reopened.getSelectedChannel().get()==yt);
+            QSettings stored(QDir(paths.settingsDirectory).filePath("saved-chat-rooms.ini"),QSettings::IniFormat);
+            CHECK(stored.value("recent").toStringList()==QStringList{"youtube:AbcdEF12_34"});
+            CHECK(stored.value("favorites").toStringList()==QStringList{"youtube:AbcdEF12_34"});
+            SelectChannelDialog privatePicker(window);
+            privatePicker.setSelectedChannel(IndirectChannel(yt));privatePicker.show();
+            auto *privateMenu=privatePicker.findChild<QMenu *>("savedChannelMenu");CHECK(privateMenu);
+            auto *savedButton=qobject_cast<QToolButton *>(privateMenu->parent());CHECK(savedButton);
+            const auto mode=settings.enableStreamerMode.getEnum();
+            settings.enableStreamerMode=StreamerModeSetting::Enabled;
+            for(int i=0;i<100&&!app.getStreamerMode()->isEnabled();++i){
+                QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+            }
+            host.processEvents();
+            CHECK(app.getStreamerMode()->isEnabled()&&savedButton->isHidden());
+            QMetaObject::invokeMethod(privateMenu,"aboutToShow",Qt::DirectConnection);
+            CHECK(privateMenu->actions().isEmpty());
+            privatePicker.findChild<QLineEdit *>("youtubeChannelName")->setText("XbcdEF12_34");
+            privatePicker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+            CHECK(privatePicker.hasSeletedChannel());
+            stored.sync();
+            CHECK(stored.value("recent").toStringList()==QStringList{"youtube:AbcdEF12_34"});
+            settings.enableStreamerMode=mode;
+            for(int i=0;i<100&&app.getStreamerMode()->isEnabled();++i){
+                QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+            }
+            CHECK(!app.getStreamerMode()->isEnabled());
+            std::cout<<"Saved room privacy and persistence passed"<<std::endl;
+            std::cout<<"Saved channel history, favorites and confirmation passed"<<std::endl;
+        }
         std::cout<<"Paste-and-join provider detection passed"<<std::endl;
         std::cout<<"Five provider picker tabs, reuse and URL validation passed"<<std::endl;
 

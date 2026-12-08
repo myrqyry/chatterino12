@@ -5,6 +5,13 @@
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 
 #include "Application.hpp"
+#include "obs/ChatScope.hpp"
+#include "singletons/Paths.hpp"
+#include "singletons/StreamerMode.hpp"
+#include <QDir>
+#include <QMenu>
+#include <QSettings>
+#include <QToolButton>
 #include "common/Args.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
@@ -64,6 +71,31 @@ std::optional<MultiChannel::Spec> roomFromUrl(const QString &input)
     if (auto name = publiclive::normalizeRoom(input); !name.isEmpty())
         return MultiChannel::Spec{Platform::TikTok, name};
     return std::nullopt;
+}
+
+constexpr int maxSavedRooms=32;
+QStringList savedRooms(const QSettings &settings,const QString &key)
+{
+    QStringList rooms;
+    for(const auto &room:settings.value(key).toStringList())
+    {
+        if(obschat::canonicalScope(room)&&!rooms.contains(room))
+            rooms.append(room);
+        if(rooms.size()>=maxSavedRooms)break;
+    }
+    return rooms;
+}
+
+QString savedRoomsPath()
+{
+    return QDir(getApp()->getPaths().settingsDirectory).filePath("saved-chat-rooms.ini");
+}
+
+QString labelForRoom(const QString &key)
+{
+    const auto platform=key.section(':',0,0);
+    const auto label=platform=="youtube"?"YouTube":platform=="tiktok"?"TikTok":platform=="kick"?"Kick":"Twitch";
+    return QString(label)+": "+key.section(':',1);
 }
 
 class AddToMultiChannel : public BasePopup
@@ -241,6 +273,58 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     auto *rootLayout = new QVBoxLayout(this->getLayoutContainer());
     rootLayout->setContentsMargins({});
     ui.notebook = new SizedNotebook(this->getLayoutContainer());
+    // A compact menu, rather than a permanent list occupying picker space.
+    auto *savedButton=new QToolButton(this);
+    savedButton->setText("Saved rooms");
+    savedButton->setToolTip("Favorite channels and recently confirmed rooms, stored locally.");
+    savedButton->setPopupMode(QToolButton::InstantPopup);
+    auto *savedMenu=new QMenu(savedButton);
+    savedMenu->setObjectName("savedChannelMenu");
+    savedButton->setMenu(savedMenu);
+    rootLayout->addWidget(savedButton,0,Qt::AlignLeft);
+    connect(savedMenu,&QMenu::aboutToShow,this,[this,savedMenu]{
+        savedMenu->clear();
+        if(getApp()->getStreamerMode()->isEnabled())return;
+        QSettings store(savedRoomsPath(),QSettings::IniFormat);
+        const auto favorites=savedRooms(store,"favorites");
+        const auto recent=savedRooms(store,"recent");
+        const auto current=selectedRoomKey();
+        auto addRoom=[this,savedMenu](const QString &key){
+            if((key.startsWith("youtube:")||key.startsWith("tiktok:"))&&!ui_.youtubePage)return;
+            auto *action=savedMenu->addAction(labelForRoom(key));
+            connect(action,&QAction::triggered,this,[this,key]{selectRoomKey(key);});
+        };
+        if(!favorites.isEmpty()){
+            savedMenu->addSection("Favorites");
+            for(const auto &room:favorites)addRoom(room);
+        }
+        if(!recent.isEmpty()){
+            savedMenu->addSection("Recent");
+            for(const auto &room:recent)if(!favorites.contains(room))addRoom(room);
+        }
+        if(favorites.isEmpty()&&recent.isEmpty())savedMenu->addAction("No saved rooms yet")->setEnabled(false);
+        savedMenu->addSeparator();
+        const bool pinned=favorites.contains(current);
+        auto *pin=savedMenu->addAction(pinned?"Unfavorite selected room":"Favorite selected room");
+        pin->setEnabled(!current.isEmpty()&&(pinned||favorites.size()<maxSavedRooms));
+        connect(pin,&QAction::triggered,this,[this,current]{
+            if(getApp()->getStreamerMode()->isEnabled()||current.isEmpty())return;
+            QSettings store(savedRoomsPath(),QSettings::IniFormat);
+            auto rooms=savedRooms(store,"favorites");
+            if(!rooms.removeAll(current)&&rooms.size()<maxSavedRooms)rooms.prepend(current);
+            store.setValue("favorites",rooms);
+        });
+        auto *clear=savedMenu->addAction("Clear recent rooms");
+        clear->setEnabled(!recent.isEmpty());
+        connect(clear,&QAction::triggered,this,[]{
+            QSettings store(savedRoomsPath(),QSettings::IniFormat);store.remove("recent");
+        });
+    });
+    savedButton->setVisible(!getApp()->getStreamerMode()->isEnabled());
+    connect(getApp()->getStreamerMode(),&IStreamerMode::changed,savedButton,[savedButton,savedMenu](bool enabled){
+        if(enabled)savedMenu->hide();
+        savedButton->setVisible(!enabled);
+    });
     rootLayout->addWidget(ui.notebook, 1);
 
     ui.twitchPage = new QWidget;
@@ -541,6 +625,36 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     this->themeChangedEvent();
 }
 
+QString SelectChannelDialog::selectedRoomKey() const
+{
+    auto *page=ui_.notebook->getSelectedPage();
+    if(page==ui_.twitchPage&&ui_.channel->isChecked()){
+        auto name=ui_.channelName->text().trimmed();
+        if(name.startsWith('#'))name.remove(0,1);
+        return obschat::channelKey("twitch",name);
+    }
+    if(page==ui_.kickPage)return obschat::channelKey("kick",ui_.kickName->text());
+    if(page==ui_.youtubePage&&ui_.youtubeName)return obschat::channelKey("youtube",publiclive::normalizeYouTubeRoom(ui_.youtubeName->text()));
+    if(page==ui_.tiktokPage&&ui_.tiktokName)return obschat::channelKey("tiktok",publiclive::normalizeRoom(ui_.tiktokName->text()));
+    return {};
+}
+
+void SelectChannelDialog::selectRoomKey(const QString &key)
+{
+    if(getApp()->getStreamerMode()->isEnabled()||!obschat::canonicalScope(key))return;
+    const auto platform=key.section(':',0,0);
+    const auto name=key.section(':',1);
+    QWidget *page=nullptr;
+    QLineEdit *field=nullptr;
+    if(platform=="twitch"){page=ui_.twitchPage;field=ui_.channelName;ui_.channel->setChecked(true);}
+    else if(platform=="kick"){page=ui_.kickPage;field=ui_.kickName;}
+    else if(platform=="youtube"){page=ui_.youtubePage;field=ui_.youtubeName;}
+    else if(platform=="tiktok"){page=ui_.tiktokPage;field=ui_.tiktokName;}
+    if(!page||!field)return;
+    ui_.notebook->select(page);
+    field->setText(name);field->setFocus();field->selectAll();
+}
+
 void SelectChannelDialog::ok()
 {
     ui_.inputValidation->hide();
@@ -588,6 +702,16 @@ void SelectChannelDialog::ok()
     }
     if(ui_.tiktokValidation)ui_.tiktokValidation->hide();
     if(ui_.youtubeValidation)ui_.youtubeValidation->hide();
+    if(!getApp()->getStreamerMode()->isEnabled()){
+        const auto key=selectedRoomKey();
+        if(!key.isEmpty()){
+            QSettings store(savedRoomsPath(),QSettings::IniFormat);
+            auto rooms=savedRooms(store,"recent");
+            rooms.removeAll(key);rooms.prepend(key);
+            while(rooms.size()>maxSavedRooms)rooms.removeLast();
+            store.setValue("recent",rooms);
+        }
+    }
     // accept and close
     this->hasSelectedChannel_ = true;
     this->close();
