@@ -1434,12 +1434,17 @@ void SplitInput::setInputText(const QString &newInputText)
 
 void SplitInput::editTextChanged()
 {
+    this->refreshInputPreview(true);
+}
+
+void SplitInput::refreshInputPreview(bool allowEditing)
+{
     auto *app = getApp();
 
     // set textLengthLabel value
     QString text = this->ui_.textEdit->toPlainText();
 
-    if (this->shouldPreventInput(text))
+    if (allowEditing && this->shouldPreventInput(text))
     {
         this->ui_.textEdit->setPlainText(
             codepointSlice(text, 0, TWITCH_MESSAGE_LIMIT).toString());
@@ -1447,7 +1452,7 @@ void SplitInput::editTextChanged()
         return;
     }
 
-    if (text.startsWith("/r ", Qt::CaseInsensitive) &&
+    if (allowEditing && text.startsWith("/r ", Qt::CaseInsensitive) &&
         this->split_->getSelectedChannel()->isTwitchChannel())
     {
         auto lastUser = app->getTwitch()->getLastUserThatWhisperedMe();
@@ -1459,11 +1464,14 @@ void SplitInput::editTextChanged()
     }
     else
     {
-        this->textChanged.invoke(text);
+        if (allowEditing) this->textChanged.invoke(text);
 
         text = text.trimmed();
-        text = app->getCommands()->execCommand(text, this->split_->getChannel(),
-                                               true);
+        // Match the selected destination used by handleSendMessage.
+        auto target = this->replyTarget_ ? this->replyChannel_.lock() : ChannelPtr{};
+        if (!target)
+            target = this->split_->getSelectedChannel();
+        text = app->getCommands()->execCommand(text, target, true);
     }
 
     const auto textLength = codepointLength(text);
@@ -1569,9 +1577,10 @@ void SplitInput::editTextChanged()
             // 1. the @username prefix exists and
             // 2. if a character exists after the @username, it is a space
             QString replyPrefix = "@" + this->replyTarget_->displayName;
-            if (!text.startsWith(replyPrefix) ||
-                (text.length() > replyPrefix.length() &&
-                 text.at(replyPrefix.length()) != ' '))
+            const auto draft = this->ui_.textEdit->toPlainText();
+            if (allowEditing && (!draft.startsWith(replyPrefix) ||
+                (draft.length() > replyPrefix.length() &&
+                 draft.at(replyPrefix.length()) != ' ')))
             {
                 this->clearReplyTarget();
             }
@@ -2124,6 +2133,10 @@ void SplitInput::updateChannel()
                 this->ui_.textEdit->setCompleter(
                     new QCompleter(selected->completionModel));
                 this->inputHighlighter->setChannel(selected);
+                // A source switch changes macro expansion even if the draft
+                // itself did not change. Do not truncate or rewrite a draft
+                // merely because the selected source changed.
+                this->refreshInputPreview(false);
             });
     }
 

@@ -45,6 +45,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "providers/emoji/Emojis.hpp"
 #include "providers/kick/KickChannel.hpp"
+#include "providers/kick/KickAccount.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchCommon.hpp"
@@ -129,20 +130,32 @@ const std::unordered_map<QString, VariableReplacer> COMMAND_VARS{
     {
         "my.id",
         [](const auto &altText, const auto &channel, const auto *message) {
-            (void)(channel);  //unused
-            (void)(message);  //unused
-            auto uid =
-                getApp()->getAccounts()->twitch.getCurrent()->getUserId();
+            (void)(message);
+            if (!channel) return altText;
+            if (channel->isKickChannel())
+            {
+                auto account = getApp()->getAccounts()->kick.current();
+                return account->isAnonymous() ? altText : QString::number(account->userID());
+            }
+            if (channel->getType()==Channel::Type::TikTok || channel->getType()==Channel::Type::YouTube)
+                return altText;
+            auto uid = getApp()->getAccounts()->twitch.getCurrent()->getUserId();
             return uid.isEmpty() ? altText : uid;
         },
     },
     {
         "my.name",
         [](const auto &altText, const auto &channel, const auto *message) {
-            (void)(channel);  //unused
-            (void)(message);  //unused
-            auto name =
-                getApp()->getAccounts()->twitch.getCurrent()->getUserName();
+            (void)(message);
+            if (!channel) return altText;
+            if (channel->isKickChannel())
+            {
+                auto account = getApp()->getAccounts()->kick.current();
+                return account->isAnonymous() ? altText : account->username();
+            }
+            if (channel->getType()==Channel::Type::TikTok || channel->getType()==Channel::Type::YouTube)
+                return altText;
+            auto name = getApp()->getAccounts()->twitch.getCurrent()->getUserName();
             return name.isEmpty() ? altText : name;
         },
     },

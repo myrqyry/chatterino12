@@ -265,6 +265,8 @@ private:
     /// the user updates the query.
     int prevIndexBeforeSearch = 0;
 
+    void refreshInputPreview(bool allowEditing);
+
 private Q_SLOTS:
     void editTextChanged();
 

@@ -364,6 +364,39 @@ printf closed > "$0.closed"
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
         auto *mixedEdit=split->getInput().findChild<QTextEdit *>();
         CHECK(!mixedEdit->placeholderText().isEmpty());
+        // The actual composer preview must expand macros against the send
+        // target, not the synthetic combined channel name.
+        auto *commands=getApp()->getCommands();
+        const auto commandIndex=commands->items.append(Command("/roomfixture","{channel.name}"));
+        settings.showMessageLength=true;
+        mixedEdit->setPlainText("/roomfixture");
+        auto hasLength=[&](QString value){
+            for(auto *label:split->getInput().findChildren<QLabel *>())
+                if(label->text()==value)return true;
+            return false;
+        };
+        CHECK(hasLength(QString::number(mixed->channels()[2].channel->getName().size())));
+        mixed->setActiveChannelIndex(0);host.processEvents();
+        CHECK(hasLength(QString::number(yt->getName().size())));
+        mixed->setActiveChannelIndex(2);host.processEvents();
+        CHECK(hasLength(QString::number(mixed->channels()[2].channel->getName().size())));
+        const auto oldOverflow=settings.messageOverflow.getEnum();
+        settings.messageOverflow=MessageOverflow::Prevent;
+        mixed->setActiveChannelIndex(0);
+        const QString longDraft(501,'x');
+        mixedEdit->setPlainText(longDraft);
+        mixed->setActiveChannelIndex(2);host.processEvents();
+        CHECK(mixedEdit->toPlainText()==longDraft);
+        settings.messageOverflow=oldOverflow;
+        mixedEdit->clear();
+        settings.showMessageLength=false;
+        commands->items.removeAt(commandIndex);
+        const Command identity("/identity","{my.name;anonymous}:{my.id;anonymous}");
+        CHECK(commands->execCustomCommand({"/identity"},identity,true,yt)=="anonymous:anonymous");
+        CHECK(commands->execCustomCommand({"/identity"},identity,true,publicTT)=="anonymous:anonymous");
+        auto anonymousKick=std::make_shared<Channel>("kickfixture",Channel::Type::Kick);
+        CHECK(commands->execCustomCommand({"/identity"},identity,true,anonymousKick)=="anonymous:anonymous");
+
         settings.showTextInputPlaceholder=false;
         CHECK(mixedEdit->placeholderText().isEmpty());
         mixed->setActiveChannelIndex(0);host.processEvents();

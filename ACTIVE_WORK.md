@@ -132,3 +132,22 @@ public read-only context, direct signed-out Twitch and badge scope.
 All nine host test groups and isolated OBS smoke passed (zero reported
 libobs leaks). Prior picker and banner checkpoint included in build.
 No push requested. Continue on public main.
+
+## Combined chat command preview — 2026-12-07
+
+Inspected upstream fc40d9470 executor refactor. Existing Kick dispatch
+and globally authenticated Twitch Helix make wholesale application
+inappropriate; multi-account auth is not implemented by this pass.
+Fixed actual combined-chat composer mismatch: dry-run macro expansion
+uses the same selected (or explicit reply) target as sending.
+Source changes refresh the preview without truncating or rewriting a
+draft. Reply prefix validation uses raw text rather than expanded
+macro output. Account placeholders my.name/my.id use Kick identity
+for Kick and the provided fallback for anonymous Kick/public readers,
+rather than Twitch identity. Existing Twitch semantics retained.
+RED linked dock reproduced incorrect length; GREEN verifies macro
+length on switches, long draft preservation, and public/anonymous
+Kick identity fallbacks. Nine host test groups and isolated OBS
+smoke passed, zero reported libobs leaks. No real authenticated
+send or multi-account credential qualification. Public main remains
+the development branch; no push requested.
