@@ -25,6 +25,11 @@
 #include "messages/Message.hpp"
 #include "util/ObservedChatRoles.hpp"
 #include "messages/MessageElement.hpp"
+#include "messages/Emote.hpp"
+#include "messages/Image.hpp"
+#include "common/network/NetworkRequest.hpp"
+#include "common/network/NetworkResult.hpp"
+#include <QJsonArray>
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "util/MultiChannel.hpp"
@@ -238,6 +243,45 @@ int main(int argc, char **argv)
         delete peer;
         std::cout<<"Native WebSocket stalled handshake teardown passed"<<std::endl;
     }
+    {
+        QTcpServer server;CHECK(server.listen(QHostAddress::LocalHost));
+        int connections=0;
+        QObject::connect(&server,&QTcpServer::newConnection,&server,[&]{
+            auto *peer=server.nextPendingConnection();++connections;
+            QObject::connect(peer,&QTcpSocket::readyRead,peer,[peer]{
+                const auto request=peer->readAll();
+                if(!request.contains("\r\n\r\n"))return;
+                if(request.startsWith("GET /big "))
+                    peer->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 1025\r\n\r\n"+QByteArray(1025,'x'));
+                else if(request.startsWith("GET /redirect "))
+                    peer->write("HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: /small\r\nContent-Length: 0\r\n\r\n");
+                else peer->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 3\r\n\r\nabc");
+                peer->disconnectFromHost();
+            });
+        });
+        auto check=[&](const QString &path,bool expected){
+            bool done=false,success=false;
+            QByteArray bytes;
+            const QUrl url(QString("http://127.0.0.1:%1/%2").arg(server.serverPort()).arg(path));
+            NetworkRequest(url).publicAsset(1024)
+                .onSuccess([&](const NetworkResult &r){success=true;bytes=r.getData();})
+                .onError([&](const NetworkResult &){success=false;})
+                .finally([&]{done=true;}).execute();
+            for(int i=0;i<150&&!done;++i){
+                QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+            }
+            // On a test timeout, fail the whole fixture rather than leave stack
+            // references reachable by an outstanding request.
+            if(!done)std::abort();
+            return success==expected&&(!expected||bytes=="abc");
+        };
+        CHECK(check("small",true));
+        CHECK(check("big",false));
+        CHECK(check("redirect",false));
+        CHECK(connections==3);
+        std::cout<<"Public artwork request limits and redirect rejection passed"<<std::endl;
+    }
+
 
 #ifndef Q_OS_WIN
     {
@@ -431,6 +475,30 @@ printf closed > "$0.closed"
         split->setChannel(IndirectChannel(channel));host.processEvents();
         restored.reset();mixed.reset();
         std::cout<<"Combined public and Twitch channels, platform identity and send target isolation passed"<<std::endl;
+        // Feed the native channel real rich-message metadata while the dock
+        // is showing a different channel; no fixture asset download needed.
+        auto rich=QJsonDocument::fromJson(R"JSON({"type":"message","platform":"youtube","channelName":"AbcdEF12_34","origin":"live","message":{"id":"rich","user":{"platform":"youtube","id":"UCviewer","username":"viewer","badges":[{"label":"Moderator","role":"authority"},{"label":"Member","role":"subscription","imageUrl":"https://yt3.ggpht.com/member=s32"}]},"text":"Hi :wave:!","fragments":[{"text":"Hi "},{"text":":wave:","imageUrl":"https://yt3.ggpht.com/emote=s32"},{"text":"!"}]}})JSON").object();
+        publicYT->receiveEvent(rich);
+        const auto decorated=yt->findMessageByID(u"rich");
+        CHECK(decorated&&decorated->messageText=="Hi :wave:!");
+        int emotes=0,badges=0,roles=0;
+        for(const auto &element:decorated->elements){
+            if(auto *emoji=dynamic_cast<EmoteElement *>(element.get())){
+                CHECK(emoji->getEmote()->getCopyString()==":wave:");++emotes;
+            }
+            if(dynamic_cast<BadgeElement *>(element.get()))++badges;
+            if(element->getFlags().has(MessageElementFlag::BadgeChannelAuthority))++roles;
+        }
+        CHECK(emotes==1&&badges==1&&roles==1);
+        // A non-provider URL falls back to the original text, not a request.
+        auto msg=rich["message"].toObject();msg["id"]="blocked-art";
+        auto pieces=msg["fragments"].toArray();
+        auto emoji=pieces[1].toObject();emoji["imageUrl"]="https://yt3.ggpht.com.evil.invalid/emoji";pieces[1]=emoji;
+        msg["fragments"]=pieces;rich["message"]=msg;publicYT->receiveEvent(rich);
+        const auto blocked=yt->findMessageByID(u"blocked-art");
+        CHECK(blocked&&blocked->messageText=="Hi :wave:!");
+        CHECK(std::ranges::none_of(blocked->elements,[](const auto &e){return dynamic_cast<EmoteElement *>(e.get())!=nullptr;}));
+        std::cout<<"Public provider native badge and emote elements passed"<<std::endl;
         PublicLiveChannel::shutdownAll();CHECK(QFileInfo::exists(ytScript+".closed"));
         yt.reset();
         std::cout<<"YouTube native child pipe, paid messages, read-only input and persistence passed"<<std::endl;
@@ -462,11 +530,26 @@ printf closed > "$0.closed"
             CHECK(QFile::remove(QDir(paths.settingsDirectory).filePath("youtube-runtime.json")));
             auto live=PublicLiveChannel::getOrCreate(nativeYT,Channel::Type::YouTube);
             split->setChannel(IndirectChannel(live));
-            bool received=false;
-            for(int i=0;i<600&&!received;i++){
+            bool received=false, artworkLoaded=false, artworkObserved=false;
+            const bool probeArtwork=qEnvironmentVariableIsSet("CHATTERINO_TEST_NATIVE_YOUTUBE_ARTWORK");
+            for(int i=0;i<600&&(!received||(probeArtwork&&!artworkLoaded));i++){
                 QEventLoop loop;QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
-                for(const auto &message:live->getMessageSnapshot())if(!message->id.isEmpty()&&!message->flags.has(MessageFlag::System)){received=true;break;}
+                for(const auto &message:live->getMessageSnapshot()){
+                    if(message->id.isEmpty()||message->flags.has(MessageFlag::System))continue;
+                    received=true;
+                    if(!probeArtwork)break;
+                    for(const auto &element:message->elements){
+                        EmotePtr asset;
+                        if(auto *emote=dynamic_cast<EmoteElement *>(element.get()))asset=emote->getEmote();
+                        else if(auto *badge=dynamic_cast<BadgeElement *>(element.get()))asset=badge->getEmote();
+                        if(!asset)continue;
+                        artworkObserved=true;
+                        const auto pixmap=asset->images.getImage1()->pixmapOrLoad();
+                        if(pixmap&&!pixmap->isNull())artworkLoaded=true;
+                    }
+                }
             }
+            if(probeArtwork)std::cout<<"Native YouTube artwork observed="<<artworkObserved<<" decoded="<<artworkLoaded<<std::endl;
             CHECK(received&&live->isLive());
             CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
             split->setChannel(IndirectChannel(channel));host.processEvents();

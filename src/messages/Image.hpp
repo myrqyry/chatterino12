@@ -93,6 +93,7 @@ public:
     static ImagePtr getEmpty();
 
     static ImagePtr fromAutoscaledUrl(const Url &url, uint16_t autoScale);
+    static ImagePtr fromPublicChatUrl(const Url &url, uint16_t autoScale);
 
     const Url &url() const;
     bool loaded() const;
@@ -128,6 +129,7 @@ private:
     std::atomic_bool empty_{false};
 
     bool shouldLoad_{false};
+    bool publicChatAsset_{false};
 
     /// Size this image should take when loaded (in both dimensions).
     ///

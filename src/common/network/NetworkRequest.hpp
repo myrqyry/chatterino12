@@ -79,6 +79,8 @@ public:
      * `QNetworkRequest`'s defaults are used by default (Qt 5: no-follow, Qt 6: follow).
      */
     NetworkRequest followRedirects(bool on) &&;
+    /// Bounded anonymous asset GET: no redirects, cookies or disk cache.
+    NetworkRequest publicAsset(qsizetype maxBytes) &&;
     NetworkRequest json(const QJsonObject &root) &&;
     NetworkRequest json(const QJsonArray &root) &&;
     NetworkRequest json(const QJsonDocument &document) &&;

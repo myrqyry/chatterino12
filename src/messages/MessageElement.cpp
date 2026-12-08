@@ -358,6 +358,7 @@ void EmoteElement::ensureText(bool asFallback)
     }
     this->textElement_ = std::make_unique<TextElement>(
         this->emote_->getCopyString(), MessageElementFlag::Misc, color);
+    this->textElement_->setTrailingSpace(this->hasTrailingSpace());
     this->usingFallbackColor_ = asFallback;
 }
 

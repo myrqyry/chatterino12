@@ -151,3 +151,25 @@ Kick identity fallbacks. Nine host test groups and isolated OBS
 smoke passed, zero reported libobs leaks. No real authenticated
 send or multi-account credential qualification. Public main remains
 the development branch; no push requested.
+
+## Native public chat cosmetics — 2026-12-07
+
+YouTube parser retains explicit emoji fragments and author badge
+metadata; TikTok forwards decoded role badges, badge artwork and
+emote-only messages. Mixed-text TikTok emote positions intentionally
+remain unsupported until their indices are qualified. No invented
+roles; native badge/text fallback and EmoteElement reuse with existing
+appearance settings, original searchable text and consistent fragments.
+Reject unknown/non-HTTPS artwork hosts, credentials, ports and
+YouTube URL lookalikes at parser/render boundaries. Public artwork
+uses a separate bounded weak image cache, no disk cache, redirect
+following or cookie reuse; 512 KiB response cap, 15 s absolute
+request limit and bounded dimensions/frame count. Existing ordinary
+image request behavior retained. Loopback fixtures verified success,
+oversize rejection and redirect rejection; rich YouTube parser RED
+then GREEN, actual native channel element checks passed. Nine host
+groups and isolated OBS smoke passed (zero reported libobs leaks).
+Real @lofigirl native chat and teardown passed; no artwork-bearing
+message observed during the bounded probe, so live CDN decoding and
+visual appearance are not independently qualified. No authenticated
+provider actions. Continue public main; no push requested.

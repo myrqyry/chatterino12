@@ -39,6 +39,10 @@ public Q_SLOTS:
 private:
     QNetworkReply *createReply();
 
+    bool readBoundedResponse();
+    void failResponseLimit();
+    QByteArray boundedResponse_;
+
     void logReply();
     void writeToCache(const QByteArray &bytes) const;
 

@@ -47,6 +47,7 @@ public:
     bool executeConcurrently{};
     /// Hide the request body in logs
     bool hideRequestBody = false;
+    qsizetype responseLimit = 0;
 
     NetworkSuccessCallback onSuccess;
     NetworkErrorCallback onError;

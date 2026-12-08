@@ -4,6 +4,7 @@
 // See LICENSES/Moltorino-MIT.txt.
 #include "providers/tiktok/NativeTikTokSession.hpp"
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QNetworkReply>
 #include <QNetworkCookie>
 #include <QUrlQuery>
@@ -216,9 +217,41 @@ void NativeTikTokSession::emitEvent(const TikTokEvent &e)
     const auto now=e.time.isValid()?e.time.toMSecsSinceEpoch():QDateTime::currentMSecsSinceEpoch();
     QJsonObject base{{"platform","tiktok"},{"channelName",room_},{"channelId",roomID_},{"origin","live"},{"timestamp",now},{"id",e.id}};
     QJsonObject user{{"platform","tiktok"},{"id",e.author.id},{"username",e.author.handle.isEmpty()?e.author.displayName:e.author.handle},{"displayName",e.author.displayName}};
+    QJsonArray badges;
+    auto role=[&](bool present,QString label,QString category){
+        if(present)badges.append(QJsonObject{{"label",label},{"role",category}});
+    };
+    const auto hasScene=[&](int scene){
+        return std::ranges::any_of(e.author.badges,[&](const auto &b){
+            return b.scene==scene&&isTikTokImageUrl(QUrl(b.imageUrl));
+        });
+    };
+    role(e.author.broadcaster&&!hasScene(12),"Host","authority");
+    role(e.author.moderator&&!hasScene(1),"Moderator","authority");
+    role(e.author.verified,"Verified","authority");
+    role(e.author.subscriber&&!hasScene(4)&&!hasScene(7),"Subscriber","subscription");
+    for(const auto &b:e.author.badges){
+        if(badges.size()>=8)break;
+        if(!isTikTokImageUrl(QUrl(b.imageUrl)))continue;
+        const auto category=b.scene==1||b.scene==12?"authority":b.scene==4||b.scene==7?"subscription":"vanity";
+        badges.append(QJsonObject{{"label",b.label.left(96)},{"role",category},{"imageUrl",b.imageUrl}});
+    }
+    user["badges"]=badges;
     using K=TikTokEvent::Kind;
-    if(e.kind==K::Chat&&!e.author.id.isEmpty()&&!user["username"].toString().isEmpty()&&!e.text.isEmpty()){
-        base["type"]="message";base["message"]=QJsonObject{{"id",e.id},{"user",user},{"text",e.text}};
+    if(e.kind==K::Chat&&!e.author.id.isEmpty()&&!user["username"].toString().isEmpty()&&(!e.text.isEmpty()||!e.emotes.empty())){
+        QString text=e.text;
+        QJsonArray fragments;
+        if(text.isEmpty()){
+            for(const auto &emote:e.emotes){
+                if(fragments.size()>=16)break;
+                if(!isTikTokImageUrl(QUrl(emote.imageUrl)))continue;
+                const QString label="[TikTok emote]";
+                fragments.append(QJsonObject{{"text",label},{"imageUrl",emote.imageUrl}});
+                text+=label;
+            }
+        }
+        if(text.isEmpty())return;
+        base["type"]="message";base["message"]=QJsonObject{{"id",e.id},{"user",user},{"text",text},{"fragments",fragments}};
         event_(base);
     }else if(e.kind==K::Gift&&e.gift&&e.value>0&&!e.author.id.isEmpty()){
         base["type"]="donation";base["user"]=user;base["data"]=QJsonObject{{"giftName",e.gift->name},{"count",qint64(e.value)}};event_(base);

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "providers/chatbus/PublicLivePacket.hpp"
+#include "providers/chatbus/PublicChatArtwork.hpp"
+#include "messages/Emote.hpp"
+#include "messages/Image.hpp"
+#include "messages/layouts/MessageLayoutContext.hpp"
+#include <QJsonArray>
 #include "providers/tiktok/NativeTikTokSession.hpp"
 #include "providers/youtube/NativeYouTubeSession.hpp"
 #include "Application.hpp"
@@ -18,6 +23,104 @@
 namespace chatterino {
 namespace {
 QHash<QString,std::weak_ptr<PublicLiveChannel>> rooms;
+bool allowedArtwork(const QString &provider,const QString &url)
+{
+    return provider=="youtube"?publiclive::isYouTubeArtworkUrl(QUrl(url)):
+        provider=="tiktok"&&isTikTokImageUrl(QUrl(url));
+}
+
+EmotePtr artworkEmote(const QString &provider,const QString &label,const QString &url,uint16_t size)
+{
+    if(!allowedArtwork(provider,url))return {};
+    const auto image=Image::fromPublicChatUrl({url},size);
+    if(image->isEmpty())return {};
+    return std::make_shared<const Emote>(Emote{
+        .name={label},.images=ImageSet(image),.tooltip={label}});
+}
+
+// Keep a native badge's text fallback on image failure, without changing
+// rendering behavior for Twitch/Kick badges.
+class PublicBadgeElement final : public BadgeElement
+{
+public:
+    PublicBadgeElement(const EmotePtr &emote,MessageElementFlags flags)
+        :BadgeElement(emote,flags),fallback_(QString("[%1]").arg(emote->name.string),flags,MessageColor::System)
+    {
+        setTooltip(emote->name.string);
+        fallback_.setTooltip(emote->name.string);
+    }
+    void addToContainer(MessageLayoutContainer &container,const MessageLayoutContext &ctx) override
+    {
+        if(emote_->images.getImage1()->isEmpty())
+            fallback_.addToContainer(container,ctx);
+        else BadgeElement::addToContainer(container,ctx);
+    }
+    std::unique_ptr<MessageElement> clone() const override
+    {
+        return std::make_unique<PublicBadgeElement>(emote_,getFlags());
+    }
+private:
+    TextElement fallback_;
+};
+
+void appendBadges(MessageBuilder &builder,const QString &provider,const QJsonObject &user)
+{
+    const auto badges=user["badges"].toArray();
+    for(qsizetype i=0;i<std::min<qsizetype>(badges.size(),8);++i){
+        const auto badge=badges[i].toObject();
+        const auto label=badge["label"].toString().simplified().left(96);
+        if(label.isEmpty())continue;
+        const auto role=badge["role"].toString();
+        auto flags=role=="authority"?MessageElementFlag::BadgeChannelAuthority:
+            role=="subscription"?MessageElementFlag::BadgeSubscription:MessageElementFlag::BadgeVanity;
+        const auto image=artworkEmote(provider,label,badge["imageUrl"].toString(),18);
+        if(image)builder.emplace<PublicBadgeElement>(image,flags);
+        else builder.emplace<TextElement>("["+label+"]",flags,MessageColor::System)->setTooltip(label);
+    }
+}
+
+void appendLiteral(MessageBuilder &builder,const QString &text)
+{
+    // TextElement applies its trailing-space policy to every word. Split
+    // only at the last space so internal whitespace survives while the
+    // fragment's final word can touch the next emote/punctuation.
+    const auto lastSpace=text.lastIndexOf(' ');
+    if(lastSpace>=0)
+        builder.emplace<TextElement>(text.left(lastSpace),MessageElementFlag::Text)->setTrailingSpace(true);
+    if(lastSpace+1<text.size())
+        builder.emplace<TextElement>(text.mid(lastSpace+1),MessageElementFlag::Text)->setTrailingSpace(false);
+}
+
+void appendFragments(MessageBuilder &builder,const QString &provider,const QJsonObject &message,const QString &prefix)
+{
+    const auto plain=message["text"].toString();
+    const auto fragments=message["fragments"].toArray();
+    QString joined;
+    if(fragments.size()<=128){
+        for(const auto &fragment:fragments){
+            joined+=fragment.toObject()["text"].toString();
+            if(joined.size()>16000)break;
+        }
+    }
+    // Never replace or omit message text based on inconsistent metadata.
+    if(fragments.isEmpty()||fragments.size()>128||joined!=plain){
+        builder.emplace<TextElement>(prefix+plain,MessageElementFlag::Text);
+        return;
+    }
+    if(!prefix.isEmpty())appendLiteral(builder,prefix);
+    int images=0;
+    for(const auto &value:fragments){
+        const auto f=value.toObject();
+        const auto text=f["text"].toString();
+        const auto url=f["imageUrl"].toString();
+        const auto image=images<16&&!text.isEmpty()?artworkEmote(provider,text.left(128),url,28):EmotePtr{};
+        if(image&&text.size()<=128){
+            ++images;
+            builder.emplace<EmoteElement>(image,MessageElementFlag::Emote)->setTrailingSpace(false);
+        }else appendLiteral(builder,text);
+    }
+}
+
 }
 ChannelPtr PublicLiveChannel::getOrCreate(const QString &input,Type type)
 {
@@ -161,8 +264,8 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
     if(type=="message"||(type=="donation"&&provider_=="youtube"&&event["message"].isObject())){
         const auto message=event["message"].toObject(),user=message["user"].toObject();
         const auto id=message["id"].toString(),login=user["username"].toString();
-        auto text=message["text"].toString();
-        if(type=="donation")text="[Super Chat "+data["formattedAmount"].toString().left(64)+"] "+text;
+        const auto prefix=type=="donation"?"[Super Chat "+data["formattedAmount"].toString().left(64)+"] ":QString{};
+        const auto text=prefix+message["text"].toString();
         if(id.isEmpty()||id.size()>128||login.isEmpty()||user["platform"].toString()!=provider_||text.isEmpty()||text.size()>16000||findMessageByID(id))return;
         MessageBuilder builder;
         builder->platform=messagePlatform();
@@ -177,8 +280,9 @@ void PublicLiveChannel::receiveEvent(const QJsonObject &event)
         builder->usernameColor=QColor(getType()==Type::YouTube?"#e27979":"#77c9c1");
         builder.emplace<TimestampElement>(builder->timestamp.time());
         builder.emplace<TextElement>(provider_=="youtube"?"[YT]":"[TT]",MessageElementFlag::Text,builder->usernameColor);
+        appendBadges(builder,provider_,user);
         builder.emplace<TextElement>(builder->displayName+":",MessageElementFlag::Username,builder->usernameColor);
-        builder.emplace<TextElement>(text,MessageElementFlag::Text);
+        appendFragments(builder,provider_,message,prefix);
         addMessage(builder.release(),MessageContext::Original);
         return;
     }

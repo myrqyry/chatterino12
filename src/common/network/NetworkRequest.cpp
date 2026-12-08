@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "common/network/NetworkRequest.hpp"
+#include <algorithm>
 
 #include "common/network/NetworkPrivate.hpp"
 #include "common/QLogging.hpp"
@@ -166,6 +167,22 @@ NetworkRequest NetworkRequest::followRedirects(bool on) &&
             QNetworkRequest::ManualRedirectPolicy);
     }
 
+    return std::move(*this);
+}
+
+NetworkRequest NetworkRequest::publicAsset(qsizetype maxBytes) &&
+{
+    this->data->responseLimit = std::clamp<qsizetype>(maxBytes, 1, 512 * 1024);
+    this->data->cache = false;
+    this->data->timeout = std::chrono::seconds(15);
+    this->data->request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                                     QNetworkRequest::ManualRedirectPolicy);
+    this->data->request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,
+                                     QNetworkRequest::Manual);
+    this->data->request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,
+                                     QNetworkRequest::Manual);
+    this->data->request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute,
+                                     QNetworkRequest::Manual);
     return std::move(*this);
 }
 

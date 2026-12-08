@@ -69,7 +69,18 @@ void NetworkTask::run()
     }
 
     const auto &timeout = this->data_->timeout;
-    if (timeout.has_value())
+    if (this->data_->responseLimit > 0)
+    {
+        this->reply_->setReadBufferSize(64 * 1024);
+        QObject::connect(this->reply_, &QNetworkReply::readyRead, this, [this] {
+            if (!this->readBoundedResponse()) this->failResponseLimit();
+        });
+        this->timer_ = new QTimer(this);
+        this->timer_->setSingleShot(true);
+        QObject::connect(this->timer_, &QTimer::timeout, this, &NetworkTask::timeout);
+        this->timer_->start(15000);
+    }
+    else if (timeout.has_value())
     {
         QObject::connect(this->reply_, &QNetworkReply::requestSent, this,
                          [this]() {
@@ -238,8 +249,11 @@ void NetworkTask::timeout()
     AbandonObject guard(this);
 
     // prevent abort() from calling finished()
-    QObject::disconnect(this->reply_, &QNetworkReply::finished, this,
-                        &NetworkTask::finished);
+    if(this->data_->responseLimit>0)
+        QObject::disconnect(this->reply_, nullptr, this, nullptr);
+    else
+        QObject::disconnect(this->reply_, &QNetworkReply::finished, this,
+                            &NetworkTask::finished);
     this->reply_->abort();
 
     qCDebug(chatterinoHTTP).noquote()
@@ -250,8 +264,30 @@ void NetworkTask::timeout()
     this->data_->emitFinally();
 }
 
+bool NetworkTask::readBoundedResponse()
+{
+    const auto remaining = this->data_->responseLimit - this->boundedResponse_.size();
+    this->boundedResponse_.append(this->reply_->read(remaining + 1));
+    return this->boundedResponse_.size() <= this->data_->responseLimit;
+}
+
+void NetworkTask::failResponseLimit()
+{
+    AbandonObject guard(this);
+    if (this->timer_) this->timer_->stop();
+    QObject::disconnect(this->reply_, nullptr, this, nullptr);
+    this->reply_->abort();
+    this->data_->emitError({NetworkResult::NetworkError::ContentOperationNotPermittedError, {}, {}});
+    this->data_->emitFinally();
+}
+
 void NetworkTask::finished()
 {
+    if (this->data_->responseLimit > 0 && !this->readBoundedResponse())
+    {
+        this->failResponseLimit();
+        return;
+    }
     AbandonObject guard(this);
 
     if (this->timer_)
@@ -271,6 +307,13 @@ void NetworkTask::finished()
         return;
     }
 
+    if (this->data_->responseLimit > 0 &&
+        (reply->error() != QNetworkReply::NoError || status.toInt() != 200))
+    {
+        this->data_->emitError({NetworkResult::NetworkError::ContentOperationNotPermittedError,status,{}});
+        this->data_->emitFinally();
+        return;
+    }
     if (reply->error() != QNetworkReply::NoError)
     {
         this->logReply();
@@ -280,7 +323,7 @@ void NetworkTask::finished()
         return;
     }
 
-    QByteArray bytes = reply->readAll();
+    QByteArray bytes = this->data_->responseLimit > 0 ? std::move(this->boundedResponse_) : reply->readAll();
 
     if (this->data_->cache)
     {

@@ -164,8 +164,10 @@ provider message/user removal use the existing native split; the input
 is read-only. Likes/shares/joins do not occupy chat rows. The saved
 layout retains the TikTok room, and duplicate splits share its channel.
 Use the split's **Reconnect** action to retry a disconnected room.
-No authenticated sending, native bridge export or TikTok-specific
-badges/emote artwork is enabled by this initial integration.
+Native role badges, provider-supplied badge artwork and emote-only
+messages use the existing chat renderer. Mixed-text TikTok emote
+positions are not yet qualified. No authenticated sending or native
+bridge export.
 
 TikTok now uses native C++ room resolution, anonymous session setup,
 WebSocket and bounded protobuf/gzip decoding. No Node.js, Chatbus,
@@ -186,7 +188,7 @@ selector now use native mode without changes to account preferences.
 Verification: native protocol fixtures, exact-ID moderation and confirmed
 gift-streak checks, controlled dock tests and a real new live chat row
 from tv_asahi_news using native transport, with clean teardown.
-Authenticated account features, emote/badge artwork and Windows/macOS
+Authenticated account features, live artwork decoding and Windows/macOS
 remain unqualified.
 
 ### YouTube Live (local Linux development preview)
@@ -209,8 +211,13 @@ Run scripts/configure-youtube-runtime.sh only if the helper is needed;
 it writes transport "pipe". Removing that selector restores native
 mode. Existing path-only configs now use native mode automatically.
 The public reader uses unofficial endpoints, not OAuth. Authenticated
-sending, account controls, membership-specific notices, native emote
-and badge artwork, and Windows/macOS remain unfinished or unqualified.
+sending, account controls, membership-specific notices and Windows/macOS
+remain unfinished or unqualified. Native custom emoji runs and membership
+badge artwork are preserved, with textual role/emoji fallbacks. Public
+artwork requests are restricted to provider CDN hosts, without redirects
+or cookies, with bounded downloads and decode limits. Controlled parser
+and renderer tests pass; the latest real chat probe did not encounter
+an artwork-bearing message, so live artwork decoding remains unqualified.
 Verified with a new @lofigirl chat message in the actual linked dock
 without a runtime config, plus controlled parser and host tests.
 The native selector follows the previously qualified Chatbus public

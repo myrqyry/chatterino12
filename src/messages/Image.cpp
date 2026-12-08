@@ -453,6 +453,29 @@ ImagePtr Image::fromAutoscaledUrl(const Url &url, uint16_t autoScale)
     return shared;
 }
 
+ImagePtr Image::fromPublicChatUrl(const Url &url, uint16_t autoScale)
+{
+    // Separate bounded weak cache: these URLs originate from public chat.
+    static std::unordered_map<Url, std::weak_ptr<Image>> badges, emotes;
+    static std::mutex mutex;
+    const QUrl parsed(url.string);
+    if (!parsed.isValid() || parsed.scheme() != "https" ||
+        !parsed.userInfo().isEmpty() || parsed.port() != -1)
+        return getEmpty();
+    std::lock_guard lock(mutex);
+    auto &cache = autoScale == 18 ? badges : emotes;
+    if (auto it=cache.find(url);it!=cache.end())
+        if(auto existing=it->second.lock()) return existing;
+    if(cache.size()>=1024)
+        std::erase_if(cache,[](const auto &entry){return entry.second.expired();});
+    if(cache.size()>=1024)return getEmpty();
+    auto result=ImagePtr(new Image(url,1,{autoScale,autoScale}));
+    result->autoScale_=autoScale;
+    result->publicChatAsset_=true;
+    cache[url]=result;
+    return result;
+}
+
 ImagePtr Image::fromResourcePixmap(const QPixmap &pixmap, qreal scale)
 {
     using key_t = std::pair<const QPixmap *, qreal>;
@@ -671,6 +694,14 @@ void Image::actuallyLoad()
         }
 
         assert(!isAppAboutToQuit());
+        const auto fail = [&] {
+            shared->empty_ = true;
+            if (shared->publicChatAsset_)
+                postToGuiThread([] {
+                    if (auto *app = tryGetApp())
+                        app->getWindows()->forceLayoutChannelViews();
+                });
+        };
 
         QBuffer buffer;
         buffer.setData(result.getData());
@@ -680,14 +711,20 @@ void Image::actuallyLoad()
         {
             qCDebug(chatterinoImage)
                 << "Error: image cant be read " << shared->url().string;
-            shared->empty_ = true;
+            fail();
             return;
         }
 
         const auto size = reader.size();
+        if (shared->publicChatAsset_ && (size.width()>512 || size.height()>512 ||
+            reader.imageCount()>60 || double(size.width())*size.height()*reader.imageCount()*4.0>Image::maxBytesRam))
+        {
+            fail();
+            return;
+        }
         if (size.isEmpty())
         {
-            shared->empty_ = true;
+            fail();
             return;
         }
 
@@ -697,7 +734,7 @@ void Image::actuallyLoad()
             qCDebug(chatterinoImage)
                 << "Error: image has less than 1 frame " << shared->url().string
                 << ": " << reader.errorString();
-            shared->empty_ = true;
+            fail();
             return;
         }
 
@@ -736,7 +773,11 @@ void Image::actuallyLoad()
 
         // fourtf: is this the right thing to do?
         shared->empty_ = true;
-
+        if (shared->publicChatAsset_)
+            postToGuiThread([] {
+                if (auto *app = tryGetApp())
+                    app->getWindows()->forceLayoutChannelViews();
+            });
         return true;
     };
 
@@ -768,12 +809,24 @@ void Image::actuallyLoad()
     }
     else
     {
-        NetworkRequest(this->url().string)
-            .concurrent()
-            .cache()
-            .onSuccess(std::move(onSuccess))
-            .onError(std::move(onError))
-            .execute();
+        if (this->publicChatAsset_)
+        {
+            NetworkRequest(this->url().string)
+                .publicAsset(512*1024)
+                .concurrent()
+                .onSuccess(std::move(onSuccess))
+                .onError(std::move(onError))
+                .execute();
+        }
+        else
+        {
+            NetworkRequest(this->url().string)
+                .concurrent()
+                .cache()
+                .onSuccess(std::move(onSuccess))
+                .onError(std::move(onError))
+                .execute();
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "providers/youtube/NativeYouTubeProtocol.hpp"
+#include "providers/chatbus/PublicChatArtwork.hpp"
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QUrl>
@@ -57,6 +58,60 @@ QString plain(const QJsonValue &value)
         }
     }
     return text.size()<=16000?text:QString{};
+}
+QString artwork(const QJsonValue &value)
+{
+    const auto thumbnails=value.toObject()["thumbnails"].toArray();
+    for (const auto &entry : thumbnails)
+    {
+        const auto url=entry.toObject()["url"].toString();
+        if (publiclive::isYouTubeArtworkUrl(QUrl(url))) return url;
+    }
+    return {};
+}
+QJsonArray fragments(const QJsonValue &value)
+{
+    QJsonArray result;
+    const auto runs=value.toObject()["runs"].toArray();
+    if (runs.size()>128) return {};
+    int images=0;
+    for (const auto &entry:runs)
+    {
+        const auto run=entry.toObject();
+        if (run["text"].isString())
+            result.append(QJsonObject{{"text",run["text"].toString()}});
+        else if (run["emoji"].isObject())
+        {
+            const auto emoji=run["emoji"].toObject();
+            const auto shortcuts=emoji["shortcuts"].toArray();
+            const auto label=shortcuts.isEmpty()?emoji["emojiId"].toString():shortcuts[0].toString();
+            if (label.isEmpty()) continue;
+            const auto url=images<16?artwork(emoji["image"]):QString{};
+            if (!url.isEmpty()) ++images;
+            result.append(QJsonObject{{"text",label},{"imageUrl",url}});
+        }
+    }
+    return result;
+}
+QJsonArray badges(const QJsonObject &renderer)
+{
+    QJsonArray result;
+    for (const auto &entry:renderer["authorBadges"].toArray())
+    {
+        if (result.size()>=8) break;
+        const auto badge=entry.toObject()["liveChatAuthorBadgeRenderer"].toObject();
+        const auto icon=badge["icon"].toObject()["iconType"].toString();
+        auto label=badge["tooltip"].toString().left(96);
+        QString role;
+        if (icon=="MODERATOR") {role="authority";label="Moderator";}
+        else if (icon=="OWNER") {role="authority";label="Owner";}
+        else if (icon=="VERIFIED") {role="authority";label="Verified";}
+        const auto url=artwork(badge["customThumbnail"]);
+        if (!url.isEmpty() && role.isEmpty()) role="subscription";
+        if (label.isEmpty()) label="YouTube badge";
+        if (!role.isEmpty()) result.append(QJsonObject{{"label",label},{"role",role},{"imageUrl",url}});
+    }
+    return result;
 }
 QString id(const QJsonValue &v){const auto s=v.toString();return s.size()<=128&&!s.contains(QChar(0))?s:QString{};}
 }
@@ -127,10 +182,10 @@ std::optional<Batch> parseBatch(const QJsonObject &response,const QString &room)
         total+=message.size();if(total>256*1024)return {};
         bool ok=false;auto ts=r["timestampUsec"].toString().toLongLong(&ok);
         if(ok&&ts>0&&ts<4102444800000000LL)base["timestamp"]=ts/1000;
-        const QJsonObject user{{"platform","youtube"},{"id",uid},{"username",name},{"displayName",name}};
+        const QJsonObject user{{"platform","youtube"},{"id",uid},{"username",name},{"displayName",name},{"badges",badges(r)}};
         base["id"]=mid;base["type"]=paid||sticker?"donation":"message";base["user"]=user;
         if(paid||sticker){const auto amount=plain(r["purchaseAmountText"]).left(64);if(amount.isEmpty())continue;base["data"]=QJsonObject{{"kind",sticker?"super-sticker":"super-chat"},{"formattedAmount",amount}};}
-        if(!sticker)base["message"]=QJsonObject{{"id",mid},{"user",user},{"text",message}};
+        if(!sticker)base["message"]=QJsonObject{{"id",mid},{"user",user},{"text",message},{"fragments",fragments(r["message"])}};
         batch.events.push_back(base);
     }
     if(chat.contains("continuations")&&!chat["continuations"].isArray())return {};
