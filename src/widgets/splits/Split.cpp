@@ -135,6 +135,9 @@ Split::Split(QWidget *parent)
         getApp()->getAccounts()->kick.currentUserChanged, [this] {
             this->updateInputPlaceholder();
         });
+    getSettings()->showTextInputPlaceholder.connect([this]{
+        this->updateInputPlaceholder();
+    },this->signalHolder_);
     this->updateInputPlaceholder();
 
     // clear SplitInput selection when selecting in ChannelView
@@ -750,7 +753,7 @@ void Split::updateInputPlaceholder()
         else
         {
             this->input_->ui_.textEdit->setPlaceholderText(
-                u"Send message in " % active->channel->getName() % u"...");
+                getSettings()->showTextInputPlaceholder ? QString(u"Send message in " % active->channel->getName() % u"...") : QString{});
         }
         return;
     }
@@ -769,7 +772,7 @@ void Split::updateInputPlaceholder()
             {
                 return QString("Chat is read-only while signed out");
             }
-            return QString(u"Send message as " % user->username() % u"...");
+            return getSettings()->showTextInputPlaceholder ? QString(u"Send message as " % user->username() % u"...") : QString{};
         }();
         this->input_->ui_.textEdit->setPlaceholderText(placeholderText);
         return;
@@ -777,6 +780,7 @@ void Split::updateInputPlaceholder()
 
     if (!this->getChannel()->isTwitchChannel())
     {
+        this->input_->ui_.textEdit->setPlaceholderText({});
         return;
     }
 
@@ -787,7 +791,7 @@ void Split::updateInputPlaceholder()
     {
         placeholderText = "Log in to send messages...";
     }
-    else
+    else if (getSettings()->showTextInputPlaceholder)
     {
         placeholderText = QString("Send message as %1...")
                               .arg(getApp()

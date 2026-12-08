@@ -45,6 +45,7 @@
 #include "widgets/helper/LiveIndicator.hpp"
 #include "widgets/helper/ScalingSpacerItem.hpp"
 #include "widgets/Label.hpp"
+#include "util/ObservedChatRoles.hpp"
 #include "widgets/MarkdownLabel.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
@@ -476,6 +477,9 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                 .assign(&this->ui_.createdDateLabel);
             vbox.emplace<Label>("").assign(&this->ui_.followageLabel);
             vbox.emplace<Label>("").assign(&this->ui_.subageLabel);
+            vbox.emplace<Label>("").assign(&this->ui_.observedRolesLabel);
+            this->ui_.observedRolesLabel->setWordWrap(true);
+            this->ui_.observedRolesLabel->hide();
         }
     }
 
@@ -915,6 +919,9 @@ void UserInfoPopup::setData(const QString &name,
                             const ChannelPtr &contextChannel,
                             const ChannelPtr &openingChannel)
 {
+    this->ui_.observedRolesLabel->hide();
+    this->refreshConnection_.reset();
+    this->replaceConnection_.reset();
     const QStringView idPrefix = u"id:";
     bool isId = name.startsWith(idPrefix);
     if (isId)
@@ -987,8 +994,30 @@ Split *UserInfoPopup::getSplit() const
     return this->split_;
 }
 
+void UserInfoPopup::updateObservedRoles()
+{
+    auto *label = this->ui_.observedRolesLabel;
+    label->hide();
+    if (!this->underlyingChannel_ || this->underlyingChannel_->getType() != Channel::Type::Twitch)
+        return;
+    const auto messages = this->underlyingChannel_->getMessageSnapshot();
+    for (auto it=messages.rbegin();it!=messages.rend();++it)
+    {
+        if (auto roles=observedChatRoles(**it,this->userName_,this->underlyingChannel_->getName()))
+        {
+            if (!roles->isEmpty())
+            {
+                label->setText("Last seen badges: "+*roles);
+                label->setToolTip("From the user's last observed chat message in this room; not current permission status.");
+                label->show();
+            }
+            return;
+        }
+    }
+}
 void UserInfoPopup::updateLatestMessages()
 {
+    this->updateObservedRoles();
     auto filteredChannel =
         filterMessages(this->userName_, this->underlyingChannel_);
     this->ui_.latestMessages->setChannel(filteredChannel);
@@ -1010,6 +1039,7 @@ void UserInfoPopup::updateLatestMessages()
                         return;
                     }
 
+                    this->updateObservedRoles();
                     if (hasMessages)
                     {
                         // display message in ChannelView
@@ -1033,6 +1063,7 @@ void UserInfoPopup::updateLatestMessages()
                         return;
                     }
 
+                    this->updateObservedRoles();
                     this->ui_.latestMessages->channel()->replaceMessage(
                         message, replacement);
                 }));

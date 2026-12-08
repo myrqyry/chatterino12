@@ -105,3 +105,30 @@ upstream work: command executor context, then selective Forserino
 appearance improvements and verified role-data integration. Do not
 remove rate limits or import bot JOIN behavior. Continue public main
 at origin myrqyry/chatterino12; private remote remains separate.
+
+## Forserino-inspired input and usercard polish — 2026-12-07
+
+Inspected Forserino at 1d20a9ee72d981be713ac3a4088a527fb4df463b.
+History opacity is already supported by fadeMessageHistory; do not
+duplicate it. Forserino rainbow actually changes the account's Twitch
+chat color before/after each outgoing message via Helix. Not a local
+appearance effect; do not import those extra network mutations or
+rate-limit changes.
+
+Added Show message input hint (default true, existing setting preserved)
+in general appearance settings. Immediate updates, draft preserved,
+normal send hints suppressible, direct signed-out and public read-only
+hints retained. Clear stale hints in non-provider splits.
+Twitch usercards display Last seen badges from the newest eligible
+room-scoped chat observation. Local data only; no additional third-party
+role lookup, no inference of current permissions; reject other providers,
+other rooms/users and moderation/notification rows, use receiving-room
+badges for shared chat only when provided. Hide when evidence absent.
+Observed-role selector fixture tests passed; usercard layout not
+independently visually inspected in OBS.
+
+Linked host regression verifies input hint toggle, draft preservation,
+public read-only context, direct signed-out Twitch and badge scope.
+All nine host test groups and isolated OBS smoke passed (zero reported
+libobs leaks). Prior picker and banner checkpoint included in build.
+No push requested. Continue on public main.

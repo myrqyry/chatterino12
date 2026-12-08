@@ -57,6 +57,7 @@ private:
     void installEvents();
     void updateUserData();
     void updateLatestMessages();
+    void updateObservedRoles();
     void updateNotes();
 
     void loadAvatar(const QString &userID, const QString &pictureURL,
@@ -123,6 +124,7 @@ private:
         Label *userIDLabel = nullptr;
         Label *followageLabel = nullptr;
         Label *subageLabel = nullptr;
+        Label *observedRolesLabel = nullptr;
 
         LiveIndicator *liveIndicator = nullptr;
 

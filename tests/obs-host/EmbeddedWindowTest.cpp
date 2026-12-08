@@ -23,6 +23,7 @@
 #include <atomic>
 #include "common/websockets/WebSocketPool.hpp"
 #include "messages/Message.hpp"
+#include "util/ObservedChatRoles.hpp"
 #include "messages/MessageElement.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/chatbus/PublicLiveChannel.hpp"
@@ -361,8 +362,14 @@ printf closed > "$0.closed"
         mixed->setActiveChannelIndex(2);host.processEvents();
         CHECK(statusBanner->isHidden());
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        auto *mixedEdit=split->getInput().findChild<QTextEdit *>();
+        CHECK(!mixedEdit->placeholderText().isEmpty());
+        settings.showTextInputPlaceholder=false;
+        CHECK(mixedEdit->placeholderText().isEmpty());
         mixed->setActiveChannelIndex(0);host.processEvents();
         CHECK(!statusBanner->isHidden()&&statusLabel->text().contains("YouTube"));
+        CHECK(mixedEdit->placeholderText().contains("read-only"));
+        settings.showTextInputPlaceholder=true;
         CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
         SplitDescriptor mixedDesc;mixedDesc.setChannel(IndirectChannel(mixed));
         auto restored=std::dynamic_pointer_cast<MultiChannel>(SplitDescriptor::loadFromJSON(mixedDesc.toJson()).decodeChannel().get());
@@ -634,6 +641,28 @@ printf closed > "$0.closed"
     CHECK(input.getInputText() == "@viewer keep my draft");
     auto *edit = input.findChild<QTextEdit *>();
     CHECK(edit);
+    // The preference only hides ordinary send hints, never access warnings.
+    settings.showTextInputPlaceholder=false;
+    CHECK(input.getInputText()=="@viewer keep my draft");
+    CHECK(edit->placeholderText().isEmpty()); // Misc channel has no send hint.
+    settings.showTextInputPlaceholder=true;
+    {
+        Message m;
+        m.loginName="Viewer";m.channelName="room";m.id="1";
+        m.twitchBadges={{"moderator","1"},{"subscriber","12"},{"vip","1"}};
+        CHECK(observedChatRoles(m,"viewer","room")=="Moderator · VIP · Subscriber");
+        CHECK(!observedChatRoles(m,"other","room").has_value());
+        CHECK(!observedChatRoles(m,"viewer","another").has_value());
+        m.flags.set(MessageFlag::SharedMessage);
+        CHECK(!observedChatRoles(m,"viewer","room").has_value());
+        m.receivingRoomBadges=std::vector<TwitchBadge>{{"founder","0"}};
+        CHECK(observedChatRoles(m,"viewer","room")=="Founder");
+        m.flags.set(MessageFlag::ModerationAction);
+        CHECK(!observedChatRoles(m,"viewer","room").has_value());
+        m.flags = {};
+        m.platform=MessagePlatform::YouTube;
+        CHECK(!observedChatRoles(m,"viewer","room").has_value());
+    }
     mainWindow.activateWindow();
     edit->setFocus();
     host.processEvents();
@@ -647,6 +676,10 @@ printf closed > "$0.closed"
     {
         auto replyChannel = std::make_shared<TwitchChannel>("reply_navigation_fixture");
         split->setChannel(IndirectChannel(replyChannel));
+        settings.showTextInputPlaceholder=false;
+        CHECK(edit->placeholderText().contains("Log in"));
+        settings.showTextInputPlaceholder=true;
+
         auto makeMessage = [](QString id, QString name, bool system) {
             auto msg = std::make_shared<Message>();
             msg->id = id;

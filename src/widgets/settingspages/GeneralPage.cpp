@@ -389,6 +389,10 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Show the chat box even when there is nothing typed.")
         ->addTo(layout);
 
+    SettingWidget::checkbox("Show message input hint", s.showTextInputPlaceholder)
+        ->setTooltip("Show the normal send-message placeholder. Sign-in and read-only hints remain visible.")
+        ->addTo(layout);
+
     SettingWidget::checkbox("Show message length while typing",
                             s.showMessageLength)
         ->setTooltip(
