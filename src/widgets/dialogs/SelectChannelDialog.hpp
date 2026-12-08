@@ -95,6 +95,7 @@ private:
         QLineEdit *youtubeName;
         QLabel *tiktokValidation;
         QLabel *youtubeValidation;
+        QLabel *inputValidation;
 
         QListWidget *multiView;
         QComboBox *multiIndicatorMode;
@@ -111,8 +112,6 @@ private:
 
     ChannelPtr selectedChannel_;
     bool hasSelectedChannel_ = false;
-
-    size_t mcChannelIndex = 0;
 
     void ok();
     friend class EventFilter;

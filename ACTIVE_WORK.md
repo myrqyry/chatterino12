@@ -244,3 +244,25 @@ nine host test groups and isolated OBS startup/shutdown passed;
 zero reported libobs leaks. No independent visual audit at all
 dock sizes or live provider failure probe. No account or sharing
 configuration changed. Public main; no push requested.
+
+## Paste-to-join and combined room editing — 2026-12-07
+
+Channel picker and combined Add Channel dialog recognize supported
+HTTPS Twitch/Kick/YouTube/TikTok room URLs at confirmation, selecting
+the correct provider and normalized target. Bare names retain explicit
+provider selection; no URL resolution requests, no speculative routing
+of names, and no automatic joining before confirmation. Unsupported
+URLs remain in the picker with correction guidance. Combined editor
+selects existing duplicate entries, rejects an empty list, and retains
+the actual active room after reordering instead of the old index.
+If the active room is removed, the first remaining room is selected.
+Existing internal drag/drop and provider transport semantics retained.
+
+RED/GREEN linked dock test reproduced cross-provider paste failure,
+then verified YouTube link routing, lookalike rejection, duplicate
+selection and TikTok URL addition in the real combined Add popup,
+active target after reorder and empty-list rejection. All nine linked
+host groups and isolated OBS smoke passed, zero reported libobs leaks.
+The added popup regression passed on a subsequent test-only rebuild.
+No live network URL resolution or broad responsive visual audit.
+Continue public main. No push requested.

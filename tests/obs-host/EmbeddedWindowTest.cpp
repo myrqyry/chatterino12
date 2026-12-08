@@ -371,6 +371,19 @@ printf closed > "$0.closed"
 
         field->setText("https://youtu.be/AbcdEF12_34");
         ok->click();CHECK(ytPicker.hasSeletedChannel()&&ytPicker.getSelectedChannel().get()==yt);
+        ytPicker.setSelectedChannel(IndirectChannel(channel));
+        ytPicker.show();host.processEvents();
+        auto *twitchField=providerTabs->getPageAt(0)->findChild<QLineEdit *>();
+        CHECK(twitchField);
+        twitchField->setText("https://youtu.be/AbcdEF12_34");
+        ok->click();
+        CHECK(ytPicker.hasSeletedChannel()&&ytPicker.getSelectedChannel().get()==yt);
+        ytPicker.setSelectedChannel(IndirectChannel(yt));
+        ytPicker.show();host.processEvents();
+        field->setText("https://youtube.com.evil.invalid/watch?v=AbcdEF12_34");
+        ok->click();CHECK(!ytPicker.hasSeletedChannel());
+        ytPicker.close();
+        std::cout<<"Paste-and-join provider detection passed"<<std::endl;
         std::cout<<"Five provider picker tabs, reuse and URL validation passed"<<std::endl;
 
         split->setChannel(IndirectChannel(channel));host.processEvents();
@@ -387,6 +400,46 @@ printf closed > "$0.closed"
         CHECK(mixed->channels()[0].channel==yt);
         CHECK(mixed->channels()[1].channel->getType()==Channel::Type::TikTok);
         CHECK(mixed->channels()[2].channel->getType()==Channel::Type::Twitch);
+        mixed->setActiveChannelIndex(1);
+        SelectChannelDialog multiPicker(window);
+        multiPicker.setSelectedChannel(IndirectChannel(mixed));
+        multiPicker.show();host.processEvents();
+        auto *roomList=multiPicker.findChild<QListWidget *>();
+        CHECK(roomList&&roomList->count()==3);
+        auto addRoom=[&](const QString &url){
+            for(auto *button:multiPicker.findChildren<QPushButton *>()){
+                if(button->text()!="Add")continue;
+                button->click();host.processEvents();
+                for(auto *popup:multiPicker.findChildren<QWidget *>()){
+                    if(popup->windowTitle()!="Add Channel"||!popup->isVisible())continue;
+                    auto *entry=popup->findChild<QLineEdit *>();
+                    auto *box=popup->findChild<QDialogButtonBox *>();
+                    if(!entry||!box)return false;
+                    entry->setText(url);box->button(QDialogButtonBox::Ok)->click();
+                    host.processEvents();return true;
+                }
+            }
+            return false;
+        };
+        CHECK(addRoom("https://youtu.be/AbcdEF12_34"));
+        CHECK(roomList->count()==3&&roomList->currentRow()==0);
+        CHECK(addRoom("https://www.tiktok.com/@new.fixture/live"));
+        CHECK(roomList->count()==4&&roomList->currentItem()->text().contains("new.fixture"));
+        delete roomList->takeItem(roomList->currentRow());
+        CHECK(roomList->count()==3);
+
+        auto *room=roomList->takeItem(1);roomList->insertItem(0,room);
+        multiPicker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        auto reordered=std::dynamic_pointer_cast<MultiChannel>(multiPicker.getSelectedChannel().get());
+        CHECK(reordered&&reordered->activeChannel()->channel==mixed->channels()[1].channel);
+        multiPicker.setSelectedChannel(IndirectChannel(mixed));
+        multiPicker.show();host.processEvents();
+        roomList->clear();
+        multiPicker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        CHECK(!multiPicker.hasSeletedChannel());
+        multiPicker.close();reordered.reset();
+        mixed->setActiveChannelIndex(0);
+
         CHECK(mixed->findMessageByID(u"yt1")->platform==MessagePlatform::YouTube);
         CHECK(platformMatches(MessagePlatform::YouTube,MultiChannel::Platform::YouTube));
         CHECK(!platformMatches(MessagePlatform::YouTube,MultiChannel::Platform::Twitch));

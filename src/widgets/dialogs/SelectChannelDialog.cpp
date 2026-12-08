@@ -38,6 +38,34 @@ namespace {
 
 using namespace chatterino;
 
+// Only full, recognized HTTPS channel URLs identify a provider. Bare names
+// remain scoped to the user's selected platform; no network lookup is needed.
+std::optional<MultiChannel::Spec> roomFromUrl(const QString &input)
+{
+    using Platform = MultiChannel::Platform;
+    const QUrl url(input.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() ||
+        !url.userInfo().isEmpty() || url.port() != -1)
+        return std::nullopt;
+    const auto host = url.host();
+    const auto path = url.path();
+    if (host == "twitch.tv" || host == "www.twitch.tv" || host == "m.twitch.tv" ||
+        host == "kick.com" || host == "www.kick.com")
+    {
+        const auto name = QRegularExpression("^/([a-zA-Z0-9_][a-zA-Z0-9_-]{0,99})/?$").match(path).captured(1).toLower();
+        if (name.isEmpty() || QStringList{"directory","videos","downloads","settings","search","browse","categories","following","login","signup"}.contains(name))
+            return std::nullopt;
+        const bool kick = host == "kick.com" || host == "www.kick.com";
+        if (!kick && name.contains('-')) return std::nullopt;
+        return MultiChannel::Spec{kick ? Platform::Kick : Platform::Twitch, name};
+    }
+    if (auto name = publiclive::normalizeYouTubeRoom(input); !name.isEmpty())
+        return MultiChannel::Spec{Platform::YouTube, name};
+    if (auto name = publiclive::normalizeRoom(input); !name.isEmpty())
+        return MultiChannel::Spec{Platform::TikTok, name};
+    return std::nullopt;
+}
+
 class AddToMultiChannel : public BasePopup
 {
     Q_OBJECT
@@ -70,8 +98,14 @@ public:
         }
         layout->addWidget(this->platform);
 
-        this->name->setPlaceholderText("Name");
+        this->name->setPlaceholderText("Channel name or livestream URL");
         layout->addWidget(this->name);
+        this->validation = new QLabel;
+        this->validation->setWordWrap(true);
+        this->validation->hide();
+        layout->addWidget(this->validation);
+        connect(this->name,&QLineEdit::textChanged,this->validation,&QWidget::hide);
+
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |
                                              QDialogButtonBox::Cancel);
@@ -112,12 +146,29 @@ Q_SIGNALS:
 private:
     void accept()
     {
-        auto nameText = this->name->text();
+        auto nameText = this->name->text().trimmed();
         auto platform =
             this->platform->currentData().value<MultiChannel::Platform>();
+        if (nameText.contains("://"))
+        {
+            const auto detected = roomFromUrl(nameText);
+            if (!detected || this->platform->findData(QVariant::fromValue(detected->platform)) < 0)
+            {
+                this->validation->setText("Paste a supported HTTPS channel URL or enter a channel name.");
+                this->validation->show();
+                this->name->setFocus();
+                return;
+            }
+            platform=detected->platform;
+            nameText=detected->name;
+        }
         if (platform == MultiChannel::Platform::YouTube) nameText = publiclive::normalizeYouTubeRoom(nameText);
         if (platform == MultiChannel::Platform::TikTok) nameText = publiclive::normalizeRoom(nameText);
-        if (nameText.isEmpty()) { this->name->setFocus(); return; }
+        if (nameText.isEmpty()) {
+            this->validation->setText("Enter a valid channel name or livestream URL.");
+            this->validation->show();
+            this->name->setFocus(); return;
+        }
         if (!nameText.isEmpty())
         {
             this->specAdded(MultiChannel::Spec{
@@ -128,6 +179,7 @@ private:
         this->close();
     }
 
+    QLabel *validation = nullptr;
     QComboBox *platform = nullptr;
     QLineEdit *name = nullptr;
 };
@@ -203,6 +255,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     layout->addWidget(ui.channelLabel);
 
     ui.channelName = new QLineEdit();
+    ui.channelName->setPlaceholderText("Channel name or livestream URL");
     ui.channelName->setVisible(false);
     layout->addWidget(ui.channelName);
 
@@ -337,7 +390,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         layout->addWidget(kickLabel);
 
         ui.kickName = new QLineEdit();
-        ui.kickName->setPlaceholderText("Username");
+        ui.kickName->setPlaceholderText("Channel name or livestream URL");
         layout->addWidget(ui.kickName);
 
         layout->addStretch(1);
@@ -388,6 +441,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     {
         ui.multiPage = new QWidget;
         ui.multiView = new QListWidget;
+        ui.multiView->setObjectName("multiChannelRooms");
         ui.multiIndicatorMode = new QComboBox;
         auto *layout = new QVBoxLayout(ui.multiPage);
         {
@@ -413,8 +467,18 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                 auto *diag = new AddToMultiChannel(this);
                 QObject::connect(diag, &AddToMultiChannel::specAdded, this,
                                  [this](const MultiChannel::Spec &spec) {
-                                     this->ui_.multiView->addItem(
-                                         makeMultiChannelItem(spec));
+                                     auto *list=this->ui_.multiView;
+                                     for(int i=0;i<list->count();++i)
+                                     {
+                                         const auto existing=list->item(i)->data(Qt::UserRole).value<MultiChannel::Spec>();
+                                         if(existing.platform==spec.platform &&
+                                            existing.name.compare(spec.name,spec.platform==MultiChannel::Platform::YouTube?Qt::CaseSensitive:Qt::CaseInsensitive)==0)
+                                         {
+                                             list->setCurrentRow(i);return;
+                                         }
+                                     }
+                                     list->addItem(makeMultiChannelItem(spec));
+                                     list->setCurrentRow(list->count()-1);
                                  });
                 diag->show();
             });
@@ -452,6 +516,14 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.notebook->addPage(ui.multiPage, "Multi");
     }
 
+    ui.inputValidation=new QLabel;
+    ui.inputValidation->setObjectName("roomInputValidation");
+    ui.inputValidation->setWordWrap(true);
+    ui.inputValidation->setContentsMargins(10,0,10,0);
+    ui.inputValidation->hide();
+    rootLayout->addWidget(ui.inputValidation);
+    for(auto *field:{ui.channelName,ui.kickName,ui.tiktokName,ui.youtubeName})
+        if(field)connect(field,&QLineEdit::textChanged,ui.inputValidation,&QWidget::hide);
     auto *buttonBox =
         new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttonBox->setContentsMargins({10, 10, 10, 10});
@@ -471,6 +543,41 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
 void SelectChannelDialog::ok()
 {
+    ui_.inputValidation->hide();
+    auto *page=ui_.notebook->getSelectedPage();
+    QLineEdit *field=nullptr;
+    if(page==ui_.twitchPage&&ui_.channel->isChecked())field=ui_.channelName;
+    else if(page==ui_.kickPage)field=ui_.kickName;
+    else if(page==ui_.youtubePage)field=ui_.youtubeName;
+    else if(page==ui_.tiktokPage)field=ui_.tiktokName;
+    if(field&&field->text().contains("://"))
+    {
+        const auto detected=roomFromUrl(field->text());
+        if(!detected || ((detected->platform==MultiChannel::Platform::YouTube || detected->platform==MultiChannel::Platform::TikTok) && !ui_.youtubePage))
+        {
+            // Preserve the existing provider-specific guidance on public tabs.
+            if(page!=ui_.youtubePage&&page!=ui_.tiktokPage){
+                ui_.inputValidation->setText("Paste a supported HTTPS livestream URL or enter a channel name.");
+                ui_.inputValidation->show();field->setFocus();return;
+            }
+        }
+        else
+        {
+            using P=MultiChannel::Platform;
+            switch(detected->platform)
+            {
+                case P::Twitch: ui_.notebook->select(ui_.twitchPage);ui_.channel->setChecked(true);ui_.channelName->setText(detected->name);break;
+                case P::Kick: ui_.notebook->select(ui_.kickPage);ui_.kickName->setText(detected->name);break;
+                case P::YouTube: ui_.notebook->select(ui_.youtubePage);ui_.youtubeName->setText(detected->name);break;
+                case P::TikTok: ui_.notebook->select(ui_.tiktokPage);ui_.tiktokName->setText(detected->name);break;
+            }
+        }
+    }
+    if(page==ui_.multiPage&&ui_.multiView->count()==0){
+        ui_.inputValidation->setText("Add at least one channel to the combined split.");
+        ui_.inputValidation->show();return;
+    }
+
     if(ui_.tiktokPage&&ui_.notebook->getSelectedPage()==ui_.tiktokPage&&publiclive::normalizeRoom(ui_.tiktokName->text()).isEmpty()){
         ui_.tiktokValidation->setText("Enter a valid TikTok @username or HTTPS LIVE URL.");
         ui_.tiktokValidation->show();ui_.notebook->updateGeometry();ui_.tiktokName->setFocus();return;
@@ -489,13 +596,14 @@ void SelectChannelDialog::ok()
 void SelectChannelDialog::setSelectedChannel(
     std::optional<IndirectChannel> channel_)
 {
+    ui_.inputValidation->hide();
     if(ui_.tiktokValidation)ui_.tiktokValidation->hide();
     if(ui_.youtubeValidation)ui_.youtubeValidation->hide();
     if (!channel_.has_value())
     {
+        this->selectedChannel_ = Channel::getEmpty();
         this->ui_.notebook->select(this->ui_.twitchPage, false, false);
         this->ui_.multiView->clear();
-        this->mcChannelIndex = 0;
         this->ui_.channel->setChecked(true);
 
         this->hasSelectedChannel_ = false;
@@ -509,7 +617,6 @@ void SelectChannelDialog::setSelectedChannel(
 
     this->selectedChannel_ = channel;
     this->ui_.multiView->clear();
-    this->mcChannelIndex = 0;
     this->ui_.notebook->select(this->ui_.twitchPage, false, false);
 
     switch (indirectChannel.getType())
@@ -573,7 +680,6 @@ void SelectChannelDialog::setSelectedChannel(
                 {
                     this->ui_.multiIndicatorMode->setCurrentIndex(indicatorIdx);
                 }
-                this->mcChannelIndex = mc->activeChannelIndex();
             }
             this->ui_.notebook->select(this->ui_.multiPage);
         }
@@ -621,7 +727,11 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
         auto ptr = std::make_shared<MultiChannel>(
             specs, this->ui_.multiIndicatorMode->currentData()
                        .value<MultiChannelIndicatorMode>());
-        ptr->setActiveChannelIndex(this->mcChannelIndex);
+        // Keep the actual active room rather than its old positional index.
+        if (auto previous=std::dynamic_pointer_cast<MultiChannel>(this->selectedChannel_))
+            if (auto active=previous->activeChannel())
+                for (size_t i=0;i<ptr->channels().size();++i)
+                    if(ptr->channels()[i].channel==active->channel){ptr->setActiveChannelIndex(i);break;}
         return {std::move(ptr)};
     }
 
