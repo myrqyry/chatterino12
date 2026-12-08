@@ -63,7 +63,6 @@ void Helix::fetchUsers(QStringList userIds, QStringList userLogins,
         urlQuery.addQueryItem("login", login);
     }
 
-    // TODO: set on success and on error
     this->makeGet("users", urlQuery)
         .onSuccess([successCallback, failureCallback](auto result) {
             auto root = result.parseJson();
@@ -85,7 +84,7 @@ void Helix::fetchUsers(QStringList userIds, QStringList userLogins,
             successCallback(users);
         })
         .onError([failureCallback](auto /*result*/) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -146,7 +145,6 @@ void Helix::getChannelFollowers(
         urlQuery.addQueryItem("user_id", userID);
     }
 
-    // TODO: set on success and on error
     this->makeGet("channels/followers", urlQuery)
         .onSuccess([successCallback, failureCallback, userID](auto result) {
             auto root = result.parseJson();
@@ -190,7 +188,6 @@ void Helix::fetchStreams(
         urlQuery.addQueryItem("user_login", login);
     }
 
-    // TODO: set on success and on error
     this->makeGet("streams", urlQuery)
         .onSuccess([successCallback, failureCallback](auto result) {
             auto root = result.parseJson();
@@ -212,7 +209,7 @@ void Helix::fetchStreams(
             successCallback(streams);
         })
         .onError([failureCallback](const auto &result) {
-            // TODO: make better xd
+            // Handle an expired login separately; the caller receives a generic failure.
             if (getApp()->getAccounts()->twitch.isLoggedIn() &&
                 result.status().value_or(0) == 401)
             {
@@ -286,7 +283,6 @@ void Helix::fetchGames(QStringList gameIds, QStringList gameNames,
         urlQuery.addQueryItem("name", login);
     }
 
-    // TODO: set on success and on error
     this->makeGet("games", urlQuery)
         .onSuccess([successCallback, failureCallback](auto result) {
             auto root = result.parseJson();
@@ -308,7 +304,7 @@ void Helix::fetchGames(QStringList gameIds, QStringList gameNames,
             successCallback(games);
         })
         .onError([failureCallback](auto /*result*/) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -342,7 +338,7 @@ void Helix::searchGames(QString gameName,
             successCallback(games);
         })
         .onError([failureCallback](auto /*result*/) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -594,7 +590,7 @@ void Helix::loadBlocks(QString userId,
 {
     constexpr const size_t blockLimit = 1000;
 
-    // TODO(Qt 5.13): use initializer list
+    // Build the query one item at a time.
     QUrlQuery query;
     query.addQueryItem(u"broadcaster_id"_s, userId);
     query.addQueryItem(u"first"_s, u"100"_s);
@@ -651,7 +647,7 @@ void Helix::blockUser(QString targetUserId, const QObject *caller,
             successCallback();
         })
         .onError([failureCallback](auto /*result*/) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -670,7 +666,7 @@ void Helix::unblockUser(QString targetUserId, const QObject *caller,
             successCallback();
         })
         .onError([failureCallback](auto /*result*/) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -890,7 +886,7 @@ void Helix::getEmoteSetData(QString emoteSetId,
             successCallback(emoteSetData);
         })
         .onError([failureCallback](NetworkResult result) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -925,7 +921,7 @@ void Helix::getChannelEmotes(
             successCallback(channelEmotes);
         })
         .onError([failureCallback](auto result) {
-            // TODO: make better xd
+            // This callback reports failure without provider-specific error detail.
             failureCallback();
         })
         .execute();
@@ -2667,9 +2663,8 @@ void Helix::getChannelVIPs(
 
     urlQuery.addQueryItem("broadcaster_id", broadcasterID);
 
-    // No point pagi/pajanating, Twitch's max VIP count doesn't go over 100
-    // TODO(jammehcow): probably still implement pagination
-    //   as the mod list can go over 100 (I assume, I see no limit)
+    // This VIP lookup requests only the first 100 entries; it does not
+    // follow pagination cursors. Larger result sets may be incomplete.
     urlQuery.addQueryItem("first", "100");
 
     this->makeGet("channels/vips", urlQuery)

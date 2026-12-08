@@ -350,7 +350,7 @@ SplitHeader::SplitHeader(Split *split)
     auto *window = dynamic_cast<BaseWindow *>(this->window());
     if (window)
     {
-        // Hack: In some cases Qt doesn't send the leaveEvent the "actual" last mouse receiver.
+        // In some cases Qt does not send leaveEvent to the last mouse receiver.
         // This can happen when quickly moving the mouse out of the window and right clicking.
         // To prevent the tooltip from getting stuck, we use the window's leaveEvent.
         this->managedConnections_.managedConnect(window->leaving, [this] {
@@ -404,7 +404,7 @@ void SplitHeader::initializeLayout()
     this->dropdownButton_ =
         new DrawnButton(DrawnButton::Symbol::Kebab, {}, this);
 
-    /// XXX: this never gets disconnected
+    // The receiver context is this header; Qt disconnects on destruction.
     QObject::connect(this->dropdownButton_, &Button::leftMousePress, this,
                      [this] {
                          this->dropdownButton_->setMenu(this->createMainMenu());
@@ -1136,7 +1136,7 @@ void SplitHeader::updateChannelText()
         if (streamStatus->live)
         {
             this->isLive_ = true;
-            // XXX: This URL format can be figured out from the Helix Get Streams API which we parse in TwitchChannel::parseLiveStatus
+            // Uses a CDN URL convention rather than the thumbnail URL from Helix Get Streams.
             QString url = "https://static-cdn.jtvnw.net/"
                           "previews-ttv/live_user_" +
                           selectedChannel->getName().toLower();

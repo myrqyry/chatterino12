@@ -351,8 +351,8 @@ void assignFrames(std::weak_ptr<Image> weak, QList<Frame> parsed)
         shared->frames_ = std::make_unique<detail::Frames>(std::move(parsed));
         if (shared->autoScale_)
         {
-            // FIXME: We should actually scale the pixmaps. However, we'd also
-            //        need to cache that.
+            // Retain original decoded pixmaps and adjust display scale.
+            // Resampled pixmap caching is not implemented.
             auto frameSize = shared->frames_->frameSize();
             if (frameSize)
             {

@@ -1071,11 +1071,11 @@ void UserInfoPopup::updateLatestMessages()
 
 void UserInfoPopup::updateUserData()
 {
-    std::weak_ptr<bool> hack = this->lifetimeHack_;
+    std::weak_ptr<bool> lifetimeGuard = this->lifetimeHack_;
     auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
 
-    const auto onUserFetchFailed = [this, hack] {
-        if (!hack.lock())
+    const auto onUserFetchFailed = [this, lifetimeGuard] {
+        if (!lifetimeGuard.lock())
         {
             return;
         }
@@ -1091,9 +1091,9 @@ void UserInfoPopup::updateUserData()
         this->ui_.userIDLabel->setProperty("copy-text",
                                            TEXT_UNAVAILABLE.toString());
     };
-    const auto onUserFetched = [this, hack,
+    const auto onUserFetched = [this, lifetimeGuard,
                                 currentUser](const HelixUser &user) {
-        if (!hack.lock())
+        if (!lifetimeGuard.lock())
         {
             return;
         }
@@ -1146,8 +1146,8 @@ void UserInfoPopup::updateUserData()
 
         getHelix()->getChannelFollowers(
             user.id, {},
-            [this, hack](const auto &followers) {
-                if (!hack.lock())
+            [this, lifetimeGuard](const auto &followers) {
+                if (!lifetimeGuard.lock())
                 {
                     return;
                 }
@@ -1160,8 +1160,8 @@ void UserInfoPopup::updateUserData()
             });
         getHelix()->getStreamById(
             user.id,
-            [this, hack](bool isLive, const auto &stream) {
-                if (!hack.lock())
+            [this, lifetimeGuard](bool isLive, const auto &stream) {
+                if (!lifetimeGuard.lock())
                 {
                     return;
                 }
@@ -1217,8 +1217,8 @@ void UserInfoPopup::updateUserData()
             // get subage
             getIvr()->getSubage(
                 this->userName_, this->underlyingChannel_->getName(),
-                [this, hack](const IvrSubage &subageInfo) {
-                    if (!hack.lock())
+                [this, lifetimeGuard](const IvrSubage &subageInfo) {
+                    if (!lifetimeGuard.lock())
                     {
                         return;
                     }
@@ -1252,8 +1252,8 @@ void UserInfoPopup::updateUserData()
             {
                 getHelix()->getChannelFollowers(
                     twitchChannel->roomId(), user.id,
-                    [this, hack](const auto &response) {
-                        if (!hack.lock())
+                    [this, lifetimeGuard](const auto &response) {
+                        if (!lifetimeGuard.lock())
                         {
                             return;
                         }
@@ -1285,10 +1285,10 @@ void UserInfoPopup::updateUserData()
         {
             getApp()->getPronouns()->getUserPronoun(
                 user.login,
-                [this, hack](const auto userPronoun) {
-                    runInGuiThread([this, hack,
+                [this, lifetimeGuard](const auto userPronoun) {
+                    runInGuiThread([this, lifetimeGuard,
                                     userPronoun = std::move(userPronoun)]() {
-                        if (!hack.lock() || this->ui_.pronounsLabel == nullptr)
+                        if (!lifetimeGuard.lock() || this->ui_.pronounsLabel == nullptr)
                         {
                             return;
                         }
@@ -1304,10 +1304,10 @@ void UserInfoPopup::updateUserData()
                         }
                     });
                 },
-                [this, hack]() {
-                    runInGuiThread([this, hack]() {
+                [this, lifetimeGuard]() {
+                    runInGuiThread([this, lifetimeGuard]() {
                         qCWarning(chatterinoTwitch) << "Error getting pronouns";
-                        if (!hack.lock())
+                        if (!lifetimeGuard.lock())
                         {
                             return;
                         }
@@ -1396,9 +1396,9 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick)
     auto fmt = isKick ? SEVENTV_KICK_USER_API : SEVENTV_TWITCH_USER_API;
     NetworkRequest(fmt.arg(userID))
         .timeout(20000)
-        .onSuccess([this, hack = std::weak_ptr<bool>(this->lifetimeHack_)](
+        .onSuccess([this, lifetimeGuard = std::weak_ptr<bool>(this->lifetimeHack_)](
                        const NetworkResult &result) {
-            if (!hack.lock())
+            if (!lifetimeGuard.lock())
             {
                 return;
             }
@@ -1738,7 +1738,8 @@ void UserInfoPopup::updateKickUserData()
     this->ui_.ignoreHighlights->setEnabled(false);
     this->ui_.notesAdd->setEnabled(false);
 
-    bool isMyself = false;  // FIXME: kick account
+    // Kick identity is not resolved here; account actions above stay disabled.
+    bool isMyself = false;
     this->ui_.block->setVisible(!isMyself);
     this->ui_.ignoreHighlights->setVisible(!isMyself);
 }
