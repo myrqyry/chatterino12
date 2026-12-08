@@ -74,7 +74,8 @@ public:
 
     void showSettingsDialog(
         QWidget *parent,
-        SettingsDialogPreference preference = SettingsDialogPreference());
+        SettingsDialogPreference preference = SettingsDialogPreference(),
+        const QString &roomToShare = {});
 
     // Show the account selector widget at point
     void showAccountSelectPopup(QPoint point);

@@ -376,7 +376,7 @@ SettingsDialogTab *SettingsDialog::tab(SettingsTabId id)
 }
 
 void SettingsDialog::showDialog(QWidget *parent,
-                                SettingsDialogPreference preferredTab)
+                                SettingsDialogPreference preferredTab, const QString &roomToShare)
 {
     static QPointer<SettingsDialog> instance;
     const bool alreadyOpen = instance && instance->isVisible();
@@ -430,6 +430,9 @@ void SettingsDialog::showDialog(QWidget *parent,
         default:;
     }
 
+    if(preferredTab==SettingsDialogPreference::HostIntegration &&
+       instance->hostPage_ && instance->hostPage_->addRoomToDraft && !roomToShare.isEmpty())
+        instance->hostPage_->addRoomToDraft(roomToShare);
     instance->show();
     if (preferredTab == SettingsDialogPreference::StreamerMode)
     {

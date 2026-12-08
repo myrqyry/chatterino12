@@ -85,7 +85,7 @@ const QString WindowManager::WINDOW_LAYOUT_FILENAME(
 using SplitNode = SplitContainer::Node;
 
 void WindowManager::showSettingsDialog(QWidget *parent,
-                                       SettingsDialogPreference preference)
+                                       SettingsDialogPreference preference, const QString &roomToShare)
 {
     using namespace std::chrono_literals;
 
@@ -98,8 +98,8 @@ void WindowManager::showSettingsDialog(QWidget *parent,
     else
     {
         auto *mainWindow = &this->getMainWindow();
-        QTimer::singleShot(80ms, mainWindow, [mainWindow, preference] {
-            SettingsDialog::showDialog(mainWindow, preference);
+        QTimer::singleShot(80ms, mainWindow, [mainWindow, preference, roomToShare] {
+            SettingsDialog::showDialog(mainWindow, preference, roomToShare);
         });
     }
 }

@@ -312,3 +312,22 @@ zero reported libobs leaks. No independent visual screenshot audit,
 high-DPI or cross-platform qualification. Prior saved-room build was
 installed and verified before this work. Continue public main; no push
 requested.
+
+## Contextual sharing and account navigation — 2026-12-07
+
+Split menu provides Share this room with Overlay Kit for canonical
+public room scopes. Opens existing host integration settings and
+adds the selected room to the draft through the same deduplicating
+handler as the open-room selector. Preserves unsaved changes;
+does not enable transport, discovery or publish permissions.
+Save/Cancel remains the explicit decision. Twitch/Kick splits
+offer direct account settings navigation. Public YouTube/TikTok
+splits expose the existing open-stream-in-browser action rather
+than an unsupported login flow. No authentication changes.
+
+RED/GREEN linked bridge test invokes actual split menu actions,
+verifies draft preservation, cancellation, public browser action
+availability and opening the Accounts page. Nine linked host
+groups and isolated OBS smoke passed; zero reported libobs leaks.
+No live authentication, browser launch or independent visual
+inspection. Continue public main; no push requested.

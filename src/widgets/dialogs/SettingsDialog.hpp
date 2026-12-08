@@ -47,7 +47,8 @@ class SettingsDialog : public BaseWindow
 public:
     static void showDialog(QWidget *parent,
                            SettingsDialogPreference preferredTab =
-                               SettingsDialogPreference::NoPreference);
+                               SettingsDialogPreference::NoPreference,
+                           const QString &roomToShare = {});
 
 protected:
     void scaleChangedEvent(float newDpi) override;

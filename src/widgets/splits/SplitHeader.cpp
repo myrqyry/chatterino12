@@ -6,6 +6,8 @@
 #include <QStringBuilder>
 
 #include "Application.hpp"
+#include "obs/ChatScope.hpp"
+#include "widgets/settingspages/HostSettingsPage.hpp"
 #include "common/Args.hpp"
 #include "common/network/NetworkCommon.hpp"
 #include "common/network/NetworkRequest.hpp"
@@ -556,6 +558,26 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     auto selected = this->split_->getSelectedChannel();
     auto *twitchChannel = dynamic_cast<TwitchChannel *>(selected.get());
     auto *kickChannel = dynamic_cast<KickChannel *>(selected.get());
+    const auto type=selected->getType();
+    const QString platform=type==Channel::Type::Twitch?"twitch":
+        type==Channel::Type::Kick?"kick":type==Channel::Type::YouTube?"youtube":
+        type==Channel::Type::TikTok?"tiktok":QString{};
+    if(getApp()->getArgs().embeddedInHost && HostSettingsPage::factory)
+    {
+        const auto key=obschat::channelKey(platform,selected->getName());
+        if(!key.isEmpty())
+            menu->addAction("Share this room with Overlay Kit…", this,[this,key]{
+                getApp()->getWindows()->showSettingsDialog(this,SettingsDialogPreference::HostIntegration,key);
+            });
+    }
+    if(type==Channel::Type::Twitch||type==Channel::Type::Kick)
+        menu->addAction("Manage chat accounts…",this,[this]{
+            getApp()->getWindows()->showSettingsDialog(this,SettingsDialogPreference::Accounts);
+        });
+    if(type==Channel::Type::YouTube||type==Channel::Type::TikTok)
+        menu->addAction(OPEN_IN_BROWSER,
+            h->getDisplaySequence(HotkeyCategory::Split,"openInBrowser"),
+            this->split_,&Split::openInBrowser);
 
     if (twitchChannel || kickChannel)
     {

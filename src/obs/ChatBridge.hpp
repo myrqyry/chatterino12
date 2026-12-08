@@ -124,6 +124,7 @@ public:
         HostSettingsPage::factory = {};
         if(settingsPage_) {
             settingsPage_->commit = {}; settingsPage_->reload = {}; settingsPage_->discard = {};
+            settingsPage_->addRoomToDraft = {};
             settingsPage_->setEnabled(false);
         }
         stream_.stop();
@@ -270,15 +271,17 @@ public:
             addRoom->setEnabled(false);
         };
         connect(openRooms,&QComboBox::currentIndexChanged,addRoom,[addRoom](int index){addRoom->setEnabled(index>0);});
-        connect(addRoom,&QPushButton::clicked,page,[channels,openRooms]{
-            const auto key=openRooms->currentData().toString();
-            if(key.isEmpty())return;
+        page->addRoomToDraft = [channels](const QString &key){
+            if(!canonicalScope(key))return;
             for(const auto &item:channels->text().split(',',Qt::SkipEmptyParts)){
                 const auto parts=item.trimmed().split(':');
                 if(parts.size()==2&&channelKey(parts[0],parts[1])==key)return;
             }
             const auto draft=channels->text().trimmed();
             channels->setText(draft.isEmpty()?key:draft+(draft.endsWith(',')?" ":", ")+key);
+        };
+        connect(addRoom,&QPushButton::clicked,page,[page,openRooms]{
+            if(page->addRoomToDraft)page->addRoomToDraft(openRooms->currentData().toString());
         });
         auto *roomRow = new QWidget(d);
         auto *roomLayout = new QHBoxLayout(roomRow);

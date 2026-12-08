@@ -11,6 +11,7 @@ public:
     std::function<bool()> commit;
     std::function<void()> discard;
     std::function<void()> reload;
+    std::function<void(const QString &)> addRoomToDraft;
     void onShow() override { if (reload) reload(); }
 };
 }

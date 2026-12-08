@@ -4,6 +4,9 @@
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/Window.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/splits/SplitHeader.hpp"
+#include "widgets/buttons/DrawnButton.hpp"
+#include <QMenu>
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/Notebook.hpp"
 #include <QComboBox>
@@ -388,6 +391,34 @@ int main(int argc,char **argv)
             CHECK(click("Cancel"));
             SettingsDialog::showDialog(&window);
             CHECK(!channels->text().contains("youtube:AbcdEF12_34"));
+            // Trigger the actual split menu action rather than editing the
+            // sharing settings directly. Existing unsaved changes survive.
+            auto *header=fixtureSplit->findChild<SplitHeader *>();
+            CHECK(header);
+            auto findAction=[&](const QString &name)->QAction *{
+                for(auto *button:header->findChildren<DrawnButton *>()){
+                    QMetaObject::invokeMethod(button,"leftMousePress",Qt::DirectConnection);
+                    if(auto *menu=button->menu())
+                        for(auto *action:menu->actions())if(action->text()==name)return action;
+                }
+                return nullptr;
+            };
+            channels->setText("twitch:room, kick:room, twitch:pending");
+            auto *share=findAction("Share this room with Overlay Kit…");CHECK(share);
+            share->trigger();
+            CHECK(until([&]{return channels->text().contains("youtube:AbcdEF12_34");}));
+            CHECK(channels->text().contains("twitch:pending"));
+            CHECK(!readConfig()["channels"].toArray().contains("youtube:AbcdEF12_34"));
+            CHECK(findAction("Open stream in browser"));
+            CHECK(click("Cancel"));CHECK(!dialog->isVisible());
+            CHECK(!readConfig()["channels"].toArray().contains("youtube:AbcdEF12_34"));
+            CHECK(!findAction("Manage chat accounts…"));
+            fixtureSplit->setChannel(IndirectChannel(std::make_shared<Channel>("room",Channel::Type::Twitch)));
+            auto *accounts=findAction("Manage chat accounts…");CHECK(accounts);accounts->trigger();
+            CHECK(until([&]{return dialog->isVisible()&&dialog->findChild<QWidget *>("chatAccountsPage")&&dialog->findChild<QWidget *>("chatAccountsPage")->isVisible();}));
+            CHECK(click("Cancel"));
+            SettingsDialog::showDialog(&window);
+            std::cout<<"Contextual sharing draft and account navigation passed"<<std::endl;
             fixtureSplit->setChannel(IndirectChannel(Channel::getEmpty()));
             channels->setText("twitch:invalid space");
             CHECK(click("Ok"));CHECK(dialog->isVisible());

@@ -23,6 +23,7 @@ namespace chatterino {
 
 AccountsPage::AccountsPage()
 {
+    this->setObjectName("chatAccountsPage");
     auto *app = getApp();
 
     LayoutCreator<AccountsPage> layoutCreator(this);
