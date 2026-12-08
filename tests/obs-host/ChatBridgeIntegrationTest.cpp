@@ -3,6 +3,10 @@
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/Window.hpp"
+#include "widgets/splits/Split.hpp"
+#include "widgets/splits/SplitContainer.hpp"
+#include "widgets/Notebook.hpp"
+#include <QComboBox>
 #include <QLineEdit>
 #include <QPushButton>
 #include "obs/KickEvent.hpp"
@@ -353,6 +357,10 @@ int main(int argc,char **argv)
         if(argc==1)
         {
             auto &window=app.getWindows()->getMainWindow();
+            auto *fixtureSplit=window.getNotebook().getSelectedPage()->appendNewSplit(false);
+            CHECK(fixtureSplit);
+            auto openRoom=std::make_shared<Channel>("AbcdEF12_34",Channel::Type::YouTube);
+            fixtureSplit->setChannel(IndirectChannel(openRoom));
             SettingsDialog::showDialog(&window);
             auto *dialog=window.findChild<SettingsDialog *>("SettingsDialog");
             CHECK(dialog);
@@ -366,6 +374,21 @@ int main(int argc,char **argv)
                 QFile saved(config.filePath("bridge.json"));saved.open(QIODevice::ReadOnly);
                 return QJsonDocument::fromJson(saved.readAll()).object();
             };
+            auto *openChannels=dialog->findChild<QComboBox *>("bridgeOpenChannels");
+            CHECK(openChannels);
+            const auto roomIndex=openChannels->findData("youtube:AbcdEF12_34");
+            CHECK(roomIndex>0);
+            CHECK(!readConfig()["channels"].toArray().contains("youtube:AbcdEF12_34"));
+            openChannels->setCurrentIndex(roomIndex);
+            CHECK(click("Add selected room"));
+            CHECK(channels->text().contains("youtube:AbcdEF12_34"));
+            CHECK(!readConfig()["channels"].toArray().contains("youtube:AbcdEF12_34"));
+            openChannels->setCurrentIndex(roomIndex);CHECK(click("Add selected room"));
+            CHECK(channels->text().count("youtube:AbcdEF12_34")==1);
+            CHECK(click("Cancel"));
+            SettingsDialog::showDialog(&window);
+            CHECK(!channels->text().contains("youtube:AbcdEF12_34"));
+            fixtureSplit->setChannel(IndirectChannel(Channel::getEmpty()));
             channels->setText("twitch:invalid space");
             CHECK(click("Ok"));CHECK(dialog->isVisible());
             CHECK(readConfig()["channels"].toArray().contains("twitch:room"));

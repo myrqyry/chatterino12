@@ -17,5 +17,6 @@ private:
     std::weak_ptr<PublicLiveChannel> channel_;
     pajlada::Signals::SignalHolder connections_;
     QPushButton *retry_;
+    QLabel *detail_;
 };
 }

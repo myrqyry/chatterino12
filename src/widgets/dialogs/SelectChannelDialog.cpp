@@ -352,7 +352,17 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.tiktokName=new QLineEdit;
         ui.tiktokName->setPlaceholderText("@username");
         ui.tiktokName->setObjectName("tiktokChannelName");
-        layout->addWidget(ui.tiktokName);layout->addStretch(1);
+        layout->addWidget(ui.tiktokName);
+        ui.tiktokValidation=new QLabel;
+        ui.tiktokValidation->setObjectName("tiktokPickerValidation");
+        ui.tiktokValidation->setTextFormat(Qt::PlainText);
+        ui.tiktokValidation->setWordWrap(true);
+        ui.tiktokValidation->hide();
+        layout->addWidget(ui.tiktokValidation);
+        connect(ui.tiktokName,&QLineEdit::textChanged,this,[this]{
+            ui_.tiktokValidation->hide();ui_.notebook->updateGeometry();
+        });
+        layout->addStretch(1);
         ui.notebook->addPage(ui.tiktokPage,"TikTok");
         ui.youtubePage=new QWidget;
         auto *ytLayout=new QVBoxLayout(ui.youtubePage);
@@ -361,7 +371,17 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         ui.youtubeName=new QLineEdit;
         ui.youtubeName->setPlaceholderText("YouTube Live URL or @handle");
         ui.youtubeName->setObjectName("youtubeChannelName");
-        ytLayout->addWidget(ui.youtubeName);ytLayout->addStretch(1);
+        ytLayout->addWidget(ui.youtubeName);
+        ui.youtubeValidation=new QLabel;
+        ui.youtubeValidation->setObjectName("channelPickerValidation");
+        ui.youtubeValidation->setTextFormat(Qt::PlainText);
+        ui.youtubeValidation->setWordWrap(true);
+        ui.youtubeValidation->hide();
+        ytLayout->addWidget(ui.youtubeValidation);
+        connect(ui.youtubeName,&QLineEdit::textChanged,this,[this]{
+            ui_.youtubeValidation->hide();ui_.notebook->updateGeometry();
+        });
+        ytLayout->addStretch(1);
         ui.notebook->addPage(ui.youtubePage,"YouTube");
     }
     // Multi
@@ -451,8 +471,16 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
 void SelectChannelDialog::ok()
 {
-    if(ui_.tiktokPage&&(ui_.notebook->getSelectedPage() == ui_.tiktokPage)&&publiclive::normalizeRoom(ui_.tiktokName->text()).isEmpty()){ui_.tiktokName->setFocus();return;}
-    if(ui_.youtubePage&&(ui_.notebook->getSelectedPage() == ui_.youtubePage)&&publiclive::normalizeYouTubeRoom(ui_.youtubeName->text()).isEmpty()){ui_.youtubeName->setFocus();return;}
+    if(ui_.tiktokPage&&ui_.notebook->getSelectedPage()==ui_.tiktokPage&&publiclive::normalizeRoom(ui_.tiktokName->text()).isEmpty()){
+        ui_.tiktokValidation->setText("Enter a valid TikTok @username or HTTPS LIVE URL.");
+        ui_.tiktokValidation->show();ui_.notebook->updateGeometry();ui_.tiktokName->setFocus();return;
+    }
+    if(ui_.youtubePage&&ui_.notebook->getSelectedPage()==ui_.youtubePage&&publiclive::normalizeYouTubeRoom(ui_.youtubeName->text()).isEmpty()){
+        ui_.youtubeValidation->setText("Enter a valid YouTube video ID, UC channel ID, @handle or HTTPS live URL.");
+        ui_.youtubeValidation->show();ui_.notebook->updateGeometry();ui_.youtubeName->setFocus();return;
+    }
+    if(ui_.tiktokValidation)ui_.tiktokValidation->hide();
+    if(ui_.youtubeValidation)ui_.youtubeValidation->hide();
     // accept and close
     this->hasSelectedChannel_ = true;
     this->close();
@@ -461,6 +489,8 @@ void SelectChannelDialog::ok()
 void SelectChannelDialog::setSelectedChannel(
     std::optional<IndirectChannel> channel_)
 {
+    if(ui_.tiktokValidation)ui_.tiktokValidation->hide();
+    if(ui_.youtubeValidation)ui_.youtubeValidation->hide();
     if (!channel_.has_value())
     {
         this->ui_.notebook->select(this->ui_.twitchPage, false, false);

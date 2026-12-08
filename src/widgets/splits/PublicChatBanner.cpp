@@ -4,10 +4,11 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QVBoxLayout>
 
 namespace chatterino {
 PublicChatBanner::PublicChatBanner(QWidget *parent)
-    : SplitBanner(parent),retry_(new QPushButton("Reconnect",this))
+    : SplitBanner(parent),retry_(new QPushButton("Reconnect",this)),detail_(new QLabel(this))
 {
     setObjectName("publicChatStatus");
     headerLabel_->setObjectName("publicChatStatusLabel");
@@ -15,6 +16,11 @@ PublicChatBanner::PublicChatBanner(QWidget *parent)
     headerLabel_->setWordWrap(true);
     retry_->setObjectName("publicChatReconnect");
     headerRow_->addWidget(retry_);
+    detail_->setObjectName("publicChatFailureDetail");
+    detail_->setTextFormat(Qt::PlainText);
+    detail_->setWordWrap(true);
+    contentBox_->addWidget(detail_);
+    detail_->hide();
     connect(retry_,&QPushButton::clicked,this,[this]{
         if(auto channel=channel_.lock())channel->reconnect();
     });
@@ -41,7 +47,10 @@ void PublicChatBanner::refresh()
     headerLabel_->setText(QString("%1 · %2 · Read-only").arg(provider,status));
     headerLabel_->setToolTip(channel->connectionDetail());
     retry_->setToolTip(channel->connectionDetail());
-    retry_->setVisible(state!="connected"&&state!="connecting"&&state!="reconnecting");
+    const bool canRetry=state!="connected"&&state!="connecting"&&state!="reconnecting";
+    retry_->setVisible(canRetry);
+    detail_->setText(channel->connectionDetail().left(240));
+    detail_->setVisible(canRetry&&!detail_->text().isEmpty());
     show();
 }
 }

@@ -93,6 +93,8 @@ private:
         QLineEdit *kickName;
         QLineEdit *tiktokName;
         QLineEdit *youtubeName;
+        QLabel *tiktokValidation;
+        QLabel *youtubeValidation;
 
         QListWidget *multiView;
         QComboBox *multiIndicatorMode;

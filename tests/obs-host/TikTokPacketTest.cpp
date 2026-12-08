@@ -18,6 +18,11 @@ int main(){
  CHECK(parsePacket(QByteArray(262145,'x'),"creator").kind==PacketKind::Invalid);
  CHECK(normalizeYouTubeRoom("https://youtu.be/AbcdEF12_34?t=2")=="AbcdEF12_34");
  CHECK(normalizeYouTubeRoom("https://www.youtube.com/@Creator/live")=="@creator");
+ const QString uc="UCabcdefghijklmnopqrstuv";
+ CHECK(normalizeYouTubeRoom(youtubeRoomUrl(uc))==uc);
+ CHECK(normalizeYouTubeRoom("https://www.youtube.com/channel/"+uc+"/")==uc);
+ CHECK(normalizeYouTubeRoom("https://www.youtube.com/channel/AbcdEF12_34/live").isEmpty());
+
  CHECK(normalizeYouTubeRoom("https://www.youtube.com/watch?v=AbcdEF12_34")=="AbcdEF12_34");
  CHECK(normalizeYouTubeRoom("https://youtube.com:444/watch?v=AbcdEF12_34").isEmpty());
  CHECK(normalizeYouTubeRoom("https://youtube.com/watch?v=AbcdEF12_34&v=xxxxxxxxxxx").isEmpty());

@@ -2,6 +2,12 @@
 #pragma once
 #include "obs/ChatEvent.hpp"
 #include "widgets/settingspages/HostSettingsPage.hpp"
+#include "widgets/Window.hpp"
+#include "widgets/splits/Split.hpp"
+#include "singletons/WindowManager.hpp"
+#include "util/MultiChannel.hpp"
+#include <QComboBox>
+#include <QHBoxLayout>
 #include <QScrollArea>
 #include <QDesktopServices>
 #include <QMessageBox>
@@ -235,6 +241,49 @@ public:
         auto *channels = new QLineEdit(d);
         channels->setObjectName("bridgeSharedChannels");
         channels->setPlaceholderText("twitch:name, kick:name, youtube:@handle, tiktok:name");
+        auto *openRooms = new QComboBox(d);
+        openRooms->setObjectName("bridgeOpenChannels");
+        auto *addRoom = new QPushButton("Add selected room",d);
+        auto refreshRooms = [openRooms,addRoom] {
+            openRooms->clear();
+            openRooms->addItem("Choose an open chat room");
+            QSet<QString> keys;
+            auto add = [&keys](const ChannelPtr &channel) {
+                if(!channel)return;
+                const auto type=channel->getType();
+                const QString platform=type==Channel::Type::Twitch?"twitch":
+                    type==Channel::Type::Kick?"kick":type==Channel::Type::YouTube?"youtube":
+                    type==Channel::Type::TikTok?"tiktok":QString{};
+                const auto key=channelKey(platform,channel->getName());
+                if(!key.isEmpty())keys.insert(key);
+            };
+            if(auto *app=tryGetApp()){
+                for(auto *split:app->getWindows()->getMainWindow().findChildren<Split *>()){
+                    const auto channel=split->getChannel();
+                    if(auto multi=std::dynamic_pointer_cast<MultiChannel>(channel))
+                        for(const auto &child:multi->channels())add(child.channel);
+                    else add(channel);
+                }
+            }
+            auto sorted=QStringList(keys.values());sorted.sort();
+            for(const auto &key:sorted)openRooms->addItem(key,key);
+            addRoom->setEnabled(false);
+        };
+        connect(openRooms,&QComboBox::currentIndexChanged,addRoom,[addRoom](int index){addRoom->setEnabled(index>0);});
+        connect(addRoom,&QPushButton::clicked,page,[channels,openRooms]{
+            const auto key=openRooms->currentData().toString();
+            if(key.isEmpty())return;
+            for(const auto &item:channels->text().split(',',Qt::SkipEmptyParts)){
+                const auto parts=item.trimmed().split(':');
+                if(parts.size()==2&&channelKey(parts[0],parts[1])==key)return;
+            }
+            const auto draft=channels->text().trimmed();
+            channels->setText(draft.isEmpty()?key:draft+(draft.endsWith(',')?" ":", ")+key);
+        });
+        auto *roomRow = new QWidget(d);
+        auto *roomLayout = new QHBoxLayout(roomRow);
+        roomLayout->setContentsMargins(0,0,0,0);
+        roomLayout->addWidget(openRooms,1);roomLayout->addWidget(addRoom);
         auto *signals = new SCheckBox("Broadcast native OBS events",d);
         auto *stream = new SCheckBox("Enable read-only local overlay stream",d);
         auto *discovery = new SCheckBox("Allow Overlay Kit automatic discovery for shared channels",d);
@@ -262,9 +311,10 @@ public:
             signals->setChecked(config_.signals);stream->setChecked(config_.stream);
             discovery->setChecked(config_.discovery);catalog->setChecked(config_.catalog);catalog->setEnabled(config_.discovery);actions->setChecked(config_.actions);
             send->setChecked(config_.send);port->setValue(config_.port);rotate->setChecked(false);
-            refresh();
+            refreshRooms();refresh();
         };
         form->addRow("Shared channels",channels);
+        form->addRow("Open chat rooms",roomRow);
         form->addRow(signals);form->addRow(stream);form->addRow(discovery);form->addRow(catalog);
         form->addRow("Local port",port);form->addRow(actions);form->addRow(send);
         form->addRow(status);form->addRow(rotate);form->addRow(copy);form->addRow(editor);form->addRow(studio);
@@ -289,15 +339,17 @@ public:
             apply(next);refreshProviderExports();reload();return true;
         };
         // Receiver is the bridge so these connections cannot outlive it.
-        connect(copy,&QPushButton::clicked,this,[this]{
+        connect(copy,&QPushButton::clicked,this,[this,status]{
             QGuiApplication::clipboard()->setText(QString("http://127.0.0.1:%1/events?token=%2")
                 .arg(stream_.port()).arg(QString::fromLatin1(config_.token)));
+            status->setText("Event endpoint copied. Keep the access token private.");
         });
-        connect(editor,&QPushButton::clicked,this,[this]{
+        connect(editor,&QPushButton::clicked,this,[this,status]{
             auto endpoint=QString("http://127.0.0.1:%1/events?token=%2")
                 .arg(stream_.port()).arg(QString::fromLatin1(config_.token));
             QGuiApplication::clipboard()->setText(QString("https://myrqyry.github.io/overlay-kit/#chatterino=")+
                 QString::fromLatin1(QUrl::toPercentEncoding(endpoint)));
+            status->setText("Overlay Kit editor link copied. Keep the paired link private.");
         });
         connect(studio,&QPushButton::clicked,page,[]{
             QDesktopServices::openUrl(QUrl("https://myrqyry.github.io/overlay-kit/"));

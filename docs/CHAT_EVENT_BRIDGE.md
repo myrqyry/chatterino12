@@ -72,6 +72,17 @@ sequence gaps from other channels; these fields do not implement replay or
 guaranteed delivery. SSE open means local transport connected, not verified
 provider connection health.
 
+## Sharing rooms already open in the dock
+
+In OBS integration settings, choose an open chat room and click
+**Add selected room** to add its canonical scope to the sharing draft.
+Rooms in combined splits are included individually. Existing entries
+are not duplicated. Save to apply the changes, or Cancel to discard
+them. Opening a chat or selecting it in the picker does not enable
+sharing automatically. Manual scope entry remains available.
+Copy actions confirm that the endpoint or paired editor link was
+copied; keep the token-bearing links private.
+
 ## Public YouTube and TikTok channels
 
 The native signal and SSE producer now support the four public provider

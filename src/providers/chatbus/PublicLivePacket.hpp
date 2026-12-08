@@ -36,7 +36,10 @@ inline QString normalizeYouTubeRoom(QString room)
                 const auto values=QUrlQuery(url).allQueryItemValues("v");
                 room=values.size()==1?values[0]:QString{};
             }else{
-                room=QRegularExpression("^/(?:live/|channel/)?([a-zA-Z0-9_-]+)/?$").match(path).captured(1);
+                if(path.startsWith("/channel/"))
+                    room=QRegularExpression("^/channel/(UC[a-zA-Z0-9_-]{22})(?:/live)?/?$").match(path).captured(1);
+                else
+                    room=QRegularExpression("^/(?:live/)?([a-zA-Z0-9_-]+)/?$").match(path).captured(1);
                 if(room.isEmpty())room=QRegularExpression("^/(@[a-zA-Z0-9._-]{3,30})(?:/live)?/?$").match(path).captured(1);
             }
         }else return {};

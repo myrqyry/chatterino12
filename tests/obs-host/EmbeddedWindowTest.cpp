@@ -366,6 +366,9 @@ printf closed > "$0.closed"
         field->setText("invalid");
         auto *ok=ytPicker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
         ok->click();CHECK(!ytPicker.hasSeletedChannel());
+        auto *validation=ytPicker.findChild<QLabel *>("channelPickerValidation");
+        CHECK(validation&&!validation->isHidden()&&validation->text().contains("YouTube"));
+
         field->setText("https://youtu.be/AbcdEF12_34");
         ok->click();CHECK(ytPicker.hasSeletedChannel()&&ytPicker.getSelectedChannel().get()==yt);
         std::cout<<"Five provider picker tabs, reuse and URL validation passed"<<std::endl;
@@ -463,13 +466,15 @@ printf closed > "$0.closed"
         publicYT->reconnect();
         CHECK(statusLabel->text().contains("Connection failed")&&!retry->isHidden());
         CHECK(!statusLabel->toolTip().isEmpty());
+        auto *failureDetail=statusBanner->findChild<QLabel *>("publicChatFailureDetail");
+        CHECK(failureDetail&&!failureDetail->isHidden()&&!failureDetail->text().isEmpty());
         CHECK(ytConfig.open(QIODevice::WriteOnly|QIODevice::Truncate));
         ytConfig.write(QJsonDocument(QJsonObject{{"transport","pipe"},{"node","/bin/sh"},{"entry",ytScript}}).toJson());ytConfig.close();
         retry->click();
         for(int i=0;i<100&&!yt->isLive();++i){
             QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
         }
-        CHECK(yt->isLive()&&statusLabel->text().contains("Connected")&&retry->isHidden());
+        CHECK(yt->isLive()&&statusLabel->text().contains("Connected")&&retry->isHidden()&&failureDetail->isHidden());
         std::cout<<"Public provider banner failure, reconnect and source switching passed"<<std::endl;
 
         split->setChannel(IndirectChannel(channel));host.processEvents();
