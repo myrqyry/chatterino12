@@ -16,6 +16,7 @@ PublicChatBanner::PublicChatBanner(QWidget *parent)
     headerLabel_->setWordWrap(true);
     retry_->setObjectName("publicChatReconnect");
     headerRow_->addWidget(retry_);
+    contentBox_->setContentsMargins(6,3,6,3);
     detail_->setObjectName("publicChatFailureDetail");
     detail_->setTextFormat(Qt::PlainText);
     detail_->setWordWrap(true);
@@ -51,6 +52,6 @@ void PublicChatBanner::refresh()
     retry_->setVisible(canRetry);
     detail_->setText(channel->connectionDetail().left(240));
     detail_->setVisible(canRetry&&!detail_->text().isEmpty());
-    show();
+    setVisible(state!="connected");
 }
 }

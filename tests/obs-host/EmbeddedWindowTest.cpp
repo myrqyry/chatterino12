@@ -312,7 +312,19 @@ printf closed > "$0.closed"
         CHECK(first->flags.has(MessageFlag::Disabled)&&second->flags.has(MessageFlag::Disabled));
         CHECK(tiktok->getLastMessage()->messageText.contains("Rose"));
         auto *statusBanner=split->findChild<QWidget *>("publicChatStatus");
-        CHECK(statusBanner&&!statusBanner->isHidden());
+        CHECK(statusBanner&&statusBanner->isHidden());
+        auto *header=split->findChild<SplitHeader *>();
+        CHECK(header);
+        auto *publicStatus=header->findChild<QLabel *>("publicChatHeaderStatus");
+        CHECK(publicStatus&&!publicStatus->isHidden()&&publicStatus->toolTip().contains("Connected"));
+        CHECK(header->minimumSizeHint().width()<=160);
+        auto *sendControl=split->getInput().findChild<QWidget *>("chatSendControl");
+        auto *emoteControl=split->getInput().findChild<QWidget *>("chatEmoteControl");
+        CHECK(sendControl&&emoteControl&&sendControl->isHidden()&&emoteControl->isHidden());
+        const auto originalSendButton=settings.showSendButton.getValue();
+        settings.showSendButton=true;host.processEvents();
+        CHECK(sendControl->isHidden()&&emoteControl->isHidden());
+
         auto *statusLabel=statusBanner->findChild<QLabel *>("publicChatStatusLabel");
         auto *retry=statusBanner->findChild<QPushButton *>("publicChatReconnect");
         CHECK(statusLabel&&retry&&statusLabel->text().contains("Connected"));
@@ -326,7 +338,14 @@ printf closed > "$0.closed"
         CHECK(picker.findChild<QLineEdit *>("tiktokChannelName")->text()=="creator");
         split->setChannel(IndirectChannel(channel));host.processEvents();
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
-        CHECK(statusBanner->isHidden());
+        CHECK(statusBanner->isHidden()&&publicStatus->isHidden());
+        CHECK(!sendControl->isHidden()&&!emoteControl->isHidden());
+        settings.showSendButton=originalSendButton;
+
+        auto longTitle=std::make_shared<Channel>(QString(160,'W'),Channel::Type::Misc);
+        split->setChannel(IndirectChannel(longTitle));host.processEvents();
+        CHECK(header->minimumSizeHint().width()<=160);
+        split->setChannel(IndirectChannel(channel));host.processEvents();
         PublicLiveChannel::shutdownAll();
         CHECK(QFileInfo::exists(closed));
         tiktok.reset();
@@ -560,7 +579,7 @@ printf closed > "$0.closed"
         settings.showTextInputPlaceholder=false;
         CHECK(mixedEdit->placeholderText().isEmpty());
         mixed->setActiveChannelIndex(0);host.processEvents();
-        CHECK(!statusBanner->isHidden()&&statusLabel->text().contains("YouTube"));
+        CHECK(statusBanner->isHidden()&&publicStatus->toolTip().contains("YouTube"));
         CHECK(mixedEdit->placeholderText().contains("read-only"));
         settings.showTextInputPlaceholder=true;
         CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
@@ -577,7 +596,18 @@ printf closed > "$0.closed"
         auto publicYT=std::dynamic_pointer_cast<PublicLiveChannel>(yt);
         CHECK(publicYT);
         publicYT->reconnect();
-        CHECK(statusLabel->text().contains("Connection failed")&&!retry->isHidden());
+        CHECK(!statusBanner->isHidden()&&statusLabel->text().contains("Connection failed")&&!retry->isHidden());
+        dock->setFloating(true);
+        for(int width:{180,240,340}){
+            dock->resize(width,320);host.processEvents();
+            CHECK(header->width()>0);
+            CHECK(header->rect().contains(publicStatus->geometry()));
+            CHECK(statusBanner->rect().contains(retry->geometry()));
+            CHECK(split->getInput().findChild<QTextEdit *>()->width()>0);
+            std::cout<<"Requested narrow dock width "<<width<<", actual split width "<<split->width()<<std::endl;
+        }
+        dock->setFloating(false);host.processEvents();
+
         CHECK(!statusLabel->toolTip().isEmpty());
         auto *failureDetail=statusBanner->findChild<QLabel *>("publicChatFailureDetail");
         CHECK(failureDetail&&!failureDetail->isHidden()&&!failureDetail->text().isEmpty());
@@ -587,7 +617,7 @@ printf closed > "$0.closed"
         for(int i=0;i<100&&!yt->isLive();++i){
             QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
         }
-        CHECK(yt->isLive()&&statusLabel->text().contains("Connected")&&retry->isHidden()&&failureDetail->isHidden());
+        CHECK(yt->isLive()&&statusBanner->isHidden()&&publicStatus->toolTip().contains("Connected")&&retry->isHidden()&&failureDetail->isHidden());
         std::cout<<"Public provider banner failure, reconnect and source switching passed"<<std::endl;
 
         split->setChannel(IndirectChannel(channel));host.processEvents();

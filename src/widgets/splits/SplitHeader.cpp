@@ -17,6 +17,8 @@
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/notifications/NotificationController.hpp"
 #include "providers/kick/KickChannel.hpp"
+#include "providers/chatbus/PublicLiveChannel.hpp"
+#include <QLabel>
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -413,8 +415,11 @@ void SplitHeader::initializeLayout()
         }),
         // title
         this->titleLabel_ = makeWidget<Label>([](auto w) {
-            w->setSizePolicy(QSizePolicy::MinimumExpanding,
+            w->setSizePolicy(QSizePolicy::Expanding,
                              QSizePolicy::Preferred);
+            w->setShouldElide(true);
+            w->setMinimumWidth(24);
+            w->setObjectName("splitChannelTitle");
             w->setCentered(true);
             w->setPadding(QMargins{});
         }),
@@ -495,6 +500,13 @@ void SplitHeader::initializeLayout()
         },
         this->managedConnections_);
 
+    this->publicStatus_ = new QLabel(this);
+    this->publicStatus_->setObjectName("publicChatHeaderStatus");
+    this->publicStatus_->setTextFormat(Qt::PlainText);
+    this->publicStatus_->setAlignment(Qt::AlignCenter);
+    this->publicStatus_->setContentsMargins(2,0,2,0);
+    this->publicStatus_->hide();
+    layout->insertWidget(layout->indexOf(this->dropdownButton_), this->publicStatus_);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     this->setLayout(layout);
@@ -629,7 +641,7 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     }
 
     // reload / reconnect
-    if (this->split_->getChannel()->canReconnect())
+    if (selected->getType()==Channel::Type::YouTube || selected->getType()==Channel::Type::TikTok || this->split_->getChannel()->canReconnect())
     {
         menu->addAction(
             "Reconnect",
@@ -983,6 +995,14 @@ void SplitHeader::handleChannelChanged()
                                                  });
     }
 
+    if (auto *publicChannel=dynamic_cast<PublicLiveChannel *>(channel.get()))
+    {
+        this->channelConnections_.managedConnect(publicChannel->connectionChanged,[this]{
+            this->updatePublicStatus();
+        });
+    }
+    this->updatePublicStatus();
+
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
         this->channelConnections_.managedConnect(
@@ -1006,6 +1026,28 @@ void SplitHeader::handleChannelChanged()
     {
         this->updatePinButton();
     }
+}
+
+void SplitHeader::updatePublicStatus()
+{
+    auto channel=std::dynamic_pointer_cast<PublicLiveChannel>(this->split_->getSelectedChannel());
+    if(!channel)
+    {
+        this->publicStatus_->hide();
+        this->publicStatus_->clear();
+        this->publicStatus_->setToolTip({});
+        return;
+    }
+    const bool youtube=channel->getType()==Channel::Type::YouTube;
+    const auto state=channel->connectionState();
+    const bool connected=state=="connected";
+    const bool connecting=state=="connecting"||state=="reconnecting";
+    const QString status=connected?"Connected":connecting?"Connecting":"Disconnected";
+    const QString description=QString("%1 · %2 · Read-only").arg(youtube?"YouTube":"TikTok",status);
+    this->publicStatus_->setText(QString(youtube?"YT":"TT")+(connected?" · RO":connecting?" …":" !"));
+    this->publicStatus_->setToolTip(description);
+    this->publicStatus_->setAccessibleName(description);
+    this->publicStatus_->show();
 }
 
 void SplitHeader::scaleChangedEvent(float scale)
@@ -1165,6 +1207,8 @@ void SplitHeader::updateChannelText()
     }
 
     this->titleLabel_->setText(title.isEmpty() ? "<empty>" : title);
+    this->titleLabel_->setToolTip(title.toHtmlEscaped());
+    this->titleLabel_->setAccessibleName(title);
 }
 
 void SplitHeader::updateIcons()
@@ -1415,7 +1459,10 @@ void SplitHeader::reloadSubscriberEmotes()
 
 void SplitHeader::reconnect()
 {
-    this->split_->getChannel()->reconnect();
+    auto selected=this->split_->getSelectedChannel();
+    if(selected->getType()==Channel::Type::YouTube||selected->getType()==Channel::Type::TikTok)
+        selected->reconnect();
+    else this->split_->getChannel()->reconnect();
 }
 
 }  // namespace chatterino

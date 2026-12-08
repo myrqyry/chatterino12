@@ -289,3 +289,26 @@ suppressed history. All nine linked host groups and isolated OBS smoke
 passed; zero reported libobs leaks. No independent visual inspection
 or process-restart test. Existing OBS session preserved. Continue
 public main; no push requested.
+
+## Compact responsive chat dock — 2026-12-07
+
+Channel titles now elide rather than impose the full title width on the
+dock; the complete title is accessible and available in a tooltip.
+Public provider state is represented by a compact header indicator,
+with the expanded connection banner reserved for connecting/failure
+states. Reconnect menu action targets the active public room rather
+than every combined child. Read-only public inputs hide send/emote
+controls and close the emote popup without clearing the draft;
+switching back restores controls according to existing preferences.
+Pinned-message behavior and other providers' moderation controls
+remain unchanged.
+
+RED/GREEN actual embedded dock tests cover compact connected state,
+long title minimum width, send/emote controls and preference changes,
+source transitions and failure/retry. Actual floating split widths
+180/240/340 px reached with status and reconnect geometry contained.
+All nine linked host test groups and isolated OBS smoke passed,
+zero reported libobs leaks. No independent visual screenshot audit,
+high-DPI or cross-platform qualification. Prior saved-room build was
+installed and verified before this work. Continue public main; no push
+requested.

@@ -342,6 +342,7 @@ void SplitInput::initLayout()
     textEdit->installEventFilter(shortcutFilter);
 
     hboxLayout.emplace<LabelButton>("SEND").assign(&this->ui_.sendButton);
+    this->ui_.sendButton->setObjectName("chatSendControl");
     this->ui_.sendButton->hide();
 
     QObject::connect(this->ui_.sendButton, &Button::leftClicked, [this] {
@@ -351,7 +352,7 @@ void SplitInput::initLayout()
 
     getSettings()->showSendButton.connect(
         [this](const bool value, auto) {
-            if (value)
+            if (value && !this->ui_.textEdit->isReadOnly())
             {
                 this->ui_.sendButton->show();
             }
@@ -383,6 +384,7 @@ void SplitInput::initLayout()
                 .light = ":/chatterino7/buttons/emoteDark.svg",
             },
             nullptr, QSize{6, 3});
+        this->ui_.emoteButton->setObjectName("chatEmoteControl");
         box->addWidget(this->ui_.emoteButton, 0, Qt::AlignRight);
     }
 
@@ -545,8 +547,17 @@ void SplitInput::updateCancelReplyButton()
     this->ui_.cancelReplyButton->setFixedWidth(int(20 * scale));
 }
 
+void SplitInput::setPublicReadOnly(bool readOnly)
+{
+    this->ui_.textEdit->setReadOnly(readOnly);
+    this->ui_.sendButton->setVisible(!readOnly&&getSettings()->showSendButton);
+    this->ui_.emoteButton->setVisible(!readOnly);
+    if(readOnly&&this->emotePopup_)this->emotePopup_->close();
+}
+
 void SplitInput::openEmotePopup()
 {
+    if(this->ui_.textEdit->isReadOnly())return;
     if (!this->emotePopup_)
     {
         this->emotePopup_ = new EmotePopup(this);

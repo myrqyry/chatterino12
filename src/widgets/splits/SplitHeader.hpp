@@ -17,6 +17,8 @@
 #include <memory>
 #include <vector>
 
+class QLabel;
+
 namespace chatterino {
 
 class SvgButton;
@@ -65,6 +67,7 @@ private:
     void resetThumbnail();
 
     void handleChannelChanged();
+    void updatePublicStatus();
 
     Split *const split_{};
     QString tooltipText_{};
@@ -78,6 +81,7 @@ private:
     // ui
     DrawnButton *dropdownButton_{};
     Label *titleLabel_{};
+    QLabel *publicStatus_{};
 
     LabelButton *modeButton_{};
     QAction *modeActionSetEmote{};

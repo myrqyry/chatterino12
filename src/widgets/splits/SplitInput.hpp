@@ -266,6 +266,7 @@ private:
     int prevIndexBeforeSearch = 0;
 
     void refreshInputPreview(bool allowEditing);
+    void setPublicReadOnly(bool readOnly);
 
 private Q_SLOTS:
     void editTextChanged();

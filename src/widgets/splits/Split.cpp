@@ -738,7 +738,7 @@ void Split::updateInputPlaceholder()
     auto channel = this->getChannel();
     const auto selected = this->getSelectedChannel();
     const bool publicReadOnly = selected->getType()==Channel::Type::TikTok||selected->getType()==Channel::Type::YouTube;
-    this->input_->ui_.textEdit->setReadOnly(publicReadOnly);
+    this->input_->setPublicReadOnly(publicReadOnly);
     if (auto *multiChannel = dynamic_cast<MultiChannel *>(channel.get()))
     {
         const auto *active = multiChannel->activeChannel();
