@@ -207,15 +207,16 @@ private:
             if(query.isEmpty())
             {
                 if(first[0]=="OPTIONS"){preflight(s,cors);return;}
-                QJsonArray channels;
+                QJsonArray channels,publicChannels;
                 if(catalogEnabled_)
                 {
                     auto sorted=QStringList(discoveryChannels_.values());sorted.sort();
                     for(const auto &channel:sorted)
                         if(channel.startsWith("twitch:")||channel.startsWith("kick:"))channels.append(channel);
+                        else if(canonicalScope(channel))publicChannels.append(channel);
                 }
                 replyJson(s,cors,QJsonObject{{"service","chatterino7-v1"},{"version",1},
-                    {"transport","sse"},{"readOnly",true},{"channels",channels},{"catalogEnabled",catalogEnabled_}});
+                    {"transport","sse"},{"readOnly",true},{"channels",channels},{"publicChannels",publicChannels},{"catalogEnabled",catalogEnabled_}});
                 return;
             }
             QString scope;bool portable=false;

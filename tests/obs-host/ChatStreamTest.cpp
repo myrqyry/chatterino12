@@ -109,7 +109,10 @@ int main(int argc,char **argv)
     // see the legacy provider list, but explicit shared-room grants work.
     stream.setDiscoveryChannels({"twitch:room","youtube:AbcdEF12_34","tiktok:room.name"},true);
     auto oldCatalog=request("/discover","https://myrqyry.github.io");
-    CHECK(oldCatalog.contains("twitch:room")&&!oldCatalog.contains("youtube:")&&!oldCatalog.contains("tiktok:"));
+    const auto catalogBody=QJsonDocument::fromJson(oldCatalog.mid(oldCatalog.indexOf("\r\n\r\n")+4)).object();
+    CHECK(catalogBody["channels"].toArray()==QJsonArray{"twitch:room"});
+    CHECK(catalogBody["publicChannels"].toArray().contains("youtube:AbcdEF12_34"));
+    CHECK(catalogBody["publicChannels"].toArray().contains("tiktok:room.name"));
     auto ytGrant=request("/discover?channel=youtube%3AAbcdEF12_34","https://myrqyry.github.io");
     auto ytBody=QJsonDocument::fromJson(ytGrant.mid(ytGrant.indexOf("\r\n\r\n")+4)).object();
     auto ytEndpoint=QUrl(ytBody["endpoint"].toString());

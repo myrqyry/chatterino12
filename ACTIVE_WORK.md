@@ -206,3 +206,17 @@ scheme downgrade and proxy credential disclosure. No global proxy
 activation added to the embedded OBS host. Standalone Qt regression
 compiled and passed, followed by linked host proxy test. No live proxy
 server or actual tunneled chat session tested. No installation or push.
+
+## Extended native discovery catalog — 2026-12-07
+
+Retain v1 legacy channels array (Twitch/Kick) and add optional
+publicChannels for shared YouTube/TikTok rooms only when catalog
+listing is enabled. Old readers continue working; updated Overlay Kit
+accepts both arrays and exact case-sensitive native scopes. RED/GREEN
+standalone loopback test, linked OBS bridge test, isolated OBS smoke
+(zero reported leaks) passed. Actual built Overlay Kit Pages Studio
+listed both scopes; Chromium connected through this real Qt stream,
+rendered same-ID synthetic rows separately, decoded fixture emote
+artwork, and removed only the targeted YouTube user's row. No actual
+live provider or native CEF qualification in this slice. No sharing
+configuration changed. Continue public main; no push requested.

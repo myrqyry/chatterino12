@@ -81,9 +81,11 @@ case-sensitive. TikTok usernames are lowercased, with optional leading
 and uses the same allowlist and token rules as Twitch/Kick.
 Use the exact scope in the event stream channel parameter. Explicit
 discovery grants are also available for shared public scopes.
-The legacy discovery catalog still lists only Twitch/Kick for compatibility
-with deployed Overlay Kit readers; the new scopes need a corresponding
-consumer update before automatic selection is available there.
+The v1 discovery catalog retains its legacy Twitch/Kick channels array
+for older clients, and includes a separate publicChannels array for
+YouTube/TikTok. Both arrays are empty when catalog listing is disabled.
+Updated Overlay Kit reads both arrays and can automatically select shared
+public rooms without changing the grant or transport rules.
 
 Public chat export includes admitted message text, resolved public artwork,
 confirmed TikTok gifts/follows, YouTube paid messages/sticker notices and
