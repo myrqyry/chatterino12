@@ -11,6 +11,8 @@ The name continues the Chatterino2 → Chatterino7 → Chatterino12 progression 
 ## Features
 
 - Native chat tabs, splits, composer, message rendering and moderation controls. Offline-tab pinning, Escape reply cancellation and last-read scrollbar markers.
+- Paste supported Twitch, Kick, YouTube or TikTok room URLs into the channel picker, then confirm to join. Saved rooms provides up to 32 favorites and 32 recent confirmed individual rooms; it is hidden and recent recording is suspended in Streamer Mode.
+- Public read-only rooms use compact connection status and room-specific reconnect controls. The split menu offers direct account navigation for Twitch/Kick and browser access for YouTube/TikTok. **Share this room with Overlay Kit** adds a room to the integration settings draft; sharing permissions still require explicit configuration and saving.
 - Configurable Twitch gigantified emotes with parser-resolved bridge metadata; idle button animation timers sleep until needed.
 - Upstream Twitch and Kick providers and 7TV, BTTV and FFZ support, including Chatterino7's emote and cosmetic implementations and native FFZ modifier effects.
 - **Follow OBS theme**: use the active host palette and native Qt styles for chat surfaces, tabs, controls and settings. Compatible with Colorway, including Neumorphic palettes, and other OBS themes.
