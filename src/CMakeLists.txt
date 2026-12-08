@@ -423,6 +423,7 @@ set(SOURCE_FILES
         providers/IvrApi.hpp
         providers/NetworkConfigurationProvider.cpp
         providers/NetworkConfigurationProvider.hpp
+        providers/ProxyConfiguration.hpp
 
         providers/bttv/BttvBadges.cpp
         providers/bttv/BttvBadges.hpp
@@ -1582,6 +1583,8 @@ if(BUILD_OBS_HOST_TESTS)
     target_link_libraries(obs-host-safety-test PRIVATE ${LIBRARY_PROJECT})
 endif()
 if(BUILD_OBS_HOST_TESTS)
+    add_executable(obs-host-proxy-test ../tests/obs-host/ProxyConfigurationTest.cpp)
+    target_link_libraries(obs-host-proxy-test PRIVATE ${LIBRARY_PROJECT})
     add_executable(obs-host-network-shutdown-test ../tests/obs-host/NetworkShutdownTest.cpp)
     target_link_libraries(obs-host-network-shutdown-test PRIVATE ${LIBRARY_PROJECT})
 endif()

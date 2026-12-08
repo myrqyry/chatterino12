@@ -197,3 +197,12 @@ stream tests cover canonical scopes, grant isolation and catalog
 compatibility. All nine host test groups and isolated OBS smoke passed
 (zero reported libobs leaks). No new real provider-to-consumer soak.
 Continue public main. No push requested.
+
+## 2026-12-07 — proxy parsing and diagnostics
+NaïveProxy review found pre-existing standalone CHATTERINO2_PROXY_URL
+support (HTTP/SOCKS5). Strict scheme/host/port validation, decoded
+credentials, and status-only diagnostic output now prevent accidental
+scheme downgrade and proxy credential disclosure. No global proxy
+activation added to the embedded OBS host. Standalone Qt regression
+compiled and passed, followed by linked host proxy test. No live proxy
+server or actual tunneled chat session tested. No installation or push.
