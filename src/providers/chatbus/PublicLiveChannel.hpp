@@ -22,18 +22,22 @@ public:
     const QString &getDisplayName() const override {return displayName_;}
     const QString &getLocalizedName() const override {return displayName_;}
     void connectRoom();
+    const QString &connectionState() const {return state_;}
+    const QString &connectionDetail() const {return detail_;}
+    pajlada::Signals::NoArgSignal connectionChanged;
     // Also used by controlled protocol tests; no provider access here.
     void receiveEvent(const QJsonObject &event);
 private:
     void addSystemMessage(const QString &text);
     void stop();
+    void setConnectionState(QString state,QString detail={});
     void consume();
     QProcess process_;
     std::unique_ptr<NativeTikTokSession> nativeTikTok_;
     std::unique_ptr<NativeYouTubeSession> nativeYouTube_;
     QTimer startup_;
     QByteArray buffer_;
-    QString displayName_,state_,provider_,label_;
+    QString displayName_,state_,detail_,provider_,label_;
     bool stopping_=false;
 };
 }

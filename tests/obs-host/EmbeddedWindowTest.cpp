@@ -15,6 +15,8 @@
 #include <QFile>
 #include <QMessageBox>
 #include <QProcess>
+#include <QDialogButtonBox>
+#include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QElapsedTimer>
@@ -261,6 +263,13 @@ printf closed > "$0.closed"
         CHECK(first&&second&&first->messageText=="TikTok chat fixture");
         CHECK(first->flags.has(MessageFlag::Disabled)&&second->flags.has(MessageFlag::Disabled));
         CHECK(tiktok->getLastMessage()->messageText.contains("Rose"));
+        auto *statusBanner=split->findChild<QWidget *>("publicChatStatus");
+        CHECK(statusBanner&&!statusBanner->isHidden());
+        auto *statusLabel=statusBanner->findChild<QLabel *>("publicChatStatusLabel");
+        auto *retry=statusBanner->findChild<QPushButton *>("publicChatReconnect");
+        CHECK(statusLabel&&retry&&statusLabel->text().contains("Connected"));
+        CHECK(retry->isHidden());
+
         CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
         SplitDescriptor descriptor;descriptor.setChannel(IndirectChannel(tiktok));
         CHECK(descriptor.type_=="tiktok"&&descriptor.channelName_=="creator");
@@ -269,6 +278,7 @@ printf closed > "$0.closed"
         CHECK(picker.findChild<QLineEdit *>("tiktokChannelName")->text()=="creator");
         split->setChannel(IndirectChannel(channel));host.processEvents();
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
+        CHECK(statusBanner->isHidden());
         PublicLiveChannel::shutdownAll();
         CHECK(QFileInfo::exists(closed));
         tiktok.reset();
@@ -299,6 +309,22 @@ printf closed > "$0.closed"
         CHECK(SplitDescriptor::loadFromJSON(ytDescriptor.toJson()).decodeChannel().get()==yt);
         SelectChannelDialog ytPicker(window);ytPicker.setSelectedChannel(IndirectChannel(yt));
         CHECK(ytPicker.findChild<QLineEdit *>("youtubeChannelName")->text()=="AbcdEF12_34");
+        ytPicker.show();host.processEvents();
+        auto *providerTabs=ytPicker.findChild<Notebook *>();
+        CHECK(providerTabs&&providerTabs->getPageCount()==5);
+        CHECK(!providerTabs->getAllowUserTabManagement()&&!providerTabs->getShowAddButton());
+        CHECK(providerTabs->getSelectedPage()==ytPicker.findChild<QLineEdit *>("youtubeChannelName")->parentWidget());
+        ytPicker.setSelectedChannel(IndirectChannel(channel));host.processEvents();
+        CHECK(providerTabs->getSelectedIndex()==0);
+        ytPicker.setSelectedChannel(IndirectChannel(yt));host.processEvents();
+        auto *field=ytPicker.findChild<QLineEdit *>("youtubeChannelName");
+        field->setText("invalid");
+        auto *ok=ytPicker.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        ok->click();CHECK(!ytPicker.hasSeletedChannel());
+        field->setText("https://youtu.be/AbcdEF12_34");
+        ok->click();CHECK(ytPicker.hasSeletedChannel()&&ytPicker.getSelectedChannel().get()==yt);
+        std::cout<<"Five provider picker tabs, reuse and URL validation passed"<<std::endl;
+
         split->setChannel(IndirectChannel(channel));host.processEvents();
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
         // Four-platform mixer must preserve provider identity and read-only
@@ -333,14 +359,35 @@ printf closed > "$0.closed"
         mixed->setActiveChannelIndex(1);host.processEvents();
         CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
         mixed->setActiveChannelIndex(2);host.processEvents();
+        CHECK(statusBanner->isHidden());
         CHECK(!split->getInput().findChild<QTextEdit *>()->isReadOnly());
         mixed->setActiveChannelIndex(0);host.processEvents();
+        CHECK(!statusBanner->isHidden()&&statusLabel->text().contains("YouTube"));
         CHECK(split->getInput().findChild<QTextEdit *>()->isReadOnly());
         SplitDescriptor mixedDesc;mixedDesc.setChannel(IndirectChannel(mixed));
         auto restored=std::dynamic_pointer_cast<MultiChannel>(SplitDescriptor::loadFromJSON(mixedDesc.toJson()).decodeChannel().get());
         CHECK(restored&&restored->channels().size()==3&&restored->channels()[0].channel==yt);
         CHECK(restored->channels()[1].channel==mixed->channels()[1].channel);
         CHECK(restored->channels()[0].channel!=restored->channels()[1].channel);
+        // Exercise a failed connection followed by a successful user retry,
+        // using only the disposable host's configuration and fixture process.
+        CHECK(ytConfig.open(QIODevice::WriteOnly|QIODevice::Truncate));
+        ytConfig.write(R"({"transport":"pipe","node":"/nonexistent-node","entry":"/nonexistent-helper"})");
+        ytConfig.close();
+        auto publicYT=std::dynamic_pointer_cast<PublicLiveChannel>(yt);
+        CHECK(publicYT);
+        publicYT->reconnect();
+        CHECK(statusLabel->text().contains("Connection failed")&&!retry->isHidden());
+        CHECK(!statusLabel->toolTip().isEmpty());
+        CHECK(ytConfig.open(QIODevice::WriteOnly|QIODevice::Truncate));
+        ytConfig.write(QJsonDocument(QJsonObject{{"transport","pipe"},{"node","/bin/sh"},{"entry",ytScript}}).toJson());ytConfig.close();
+        retry->click();
+        for(int i=0;i<100&&!yt->isLive();++i){
+            QEventLoop loop;QTimer::singleShot(20,&loop,&QEventLoop::quit);loop.exec();
+        }
+        CHECK(yt->isLive()&&statusLabel->text().contains("Connected")&&retry->isHidden());
+        std::cout<<"Public provider banner failure, reconnect and source switching passed"<<std::endl;
+
         split->setChannel(IndirectChannel(channel));host.processEvents();
         restored.reset();mixed.reset();
         std::cout<<"Combined public and Twitch channels, platform identity and send target isolation passed"<<std::endl;

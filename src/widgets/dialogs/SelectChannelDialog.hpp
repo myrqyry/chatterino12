@@ -40,7 +40,7 @@ namespace chatterino {
 
 class EditableModelView;
 class IndirectChannel;
-class MicroNotebook;
+class SizedNotebook;
 class Channel;
 using ChannelPtr = std::shared_ptr<Channel>;
 
@@ -97,7 +97,7 @@ private:
         QListWidget *multiView;
         QComboBox *multiIndicatorMode;
 
-        MicroNotebook *notebook;
+        SizedNotebook *notebook;
         QWidget *twitchPage;
         QWidget *kickPage;
         QWidget *tiktokPage;

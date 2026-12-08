@@ -724,6 +724,16 @@ void Notebook::setShowTabs(bool value)
     this->updateTabVisibility();
 }
 
+void Notebook::setShowLine(bool value)
+{
+    if (this->showLine_ != value)
+    {
+        this->showLine_ = value;
+        this->performLayout();
+        this->update();
+    }
+}
+
 void Notebook::setGrowWrappedNotebookLines(bool value)
 {
     if (this->growWrappedNotebookLines != value)
@@ -820,9 +830,9 @@ void Notebook::performLayout(bool animated)
         .bottom = this->height(),
         .scale = scale,
         .tabHeight = tabHeight,
-        .minimumTabAreaSpace = static_cast<int>(tabHeight * 0.5),
+        .minimumTabAreaSpace = this->showLine_ ? static_cast<int>(tabHeight * 0.5) : 0,
         .addButtonWidth = this->showAddButton_ ? tabHeight : 0,
-        .lineThickness = spacing,
+        .lineThickness = this->showLine_ ? spacing : 0,
         .tabSpacer = std::max(1, static_cast<int>(scale)),
         .buttonWidth = tabHeight,
         .buttonHeight = tabHeight - 1,
@@ -990,7 +1000,7 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
         }
 
         /// Increment for the line at the bottom
-        y += int(2 * ctx.scale);
+        y += ctx.lineThickness;
 
         // set page bounds
         if (this->selectedPage_ != nullptr)
@@ -1266,6 +1276,7 @@ void Notebook::setTabLocation(NotebookTabLocation location)
 
 void Notebook::paintEvent(QPaintEvent *event)
 {
+    if (!this->showLine_) return;
     auto scale = this->scale();
 
     QPainter painter(this);

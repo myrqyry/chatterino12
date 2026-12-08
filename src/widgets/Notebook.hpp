@@ -141,6 +141,7 @@ public:
 protected:
     bool getShowTabs() const;
     virtual void setShowTabs(bool value);
+    void setShowLine(bool value);
 
     void setGrowWrappedNotebookLines(bool value);
 
@@ -248,6 +249,7 @@ private:
 
     bool allowUserTabManagement_ = false;
     bool showTabs_ = true;
+    bool showLine_ = true;
     bool showAddButton_ = false;
     int lineOffset_ = 20;
     int mouseWheelDelta_ = 0;

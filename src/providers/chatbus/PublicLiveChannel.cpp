@@ -47,20 +47,19 @@ PublicLiveChannel::PublicLiveChannel(const QString &room,Type type)
     this->platform_=provider_;displayName_=label_+" · "+room;
     startup_.setSingleShot(true);
     QObject::connect(&startup_,&QTimer::timeout,&process_,[this]{
-        addSystemMessage(label_+" LIVE connection timed out. Select the room again to retry.");
         stop();
+        setConnectionState("error",label_+" LIVE connection timed out.");
     });
     QObject::connect(&process_,&QProcess::readyReadStandardOutput,&process_,[this]{consume();});
     QObject::connect(&process_,&QProcess::readyReadStandardError,&process_,[this]{process_.readAllStandardError();});
     QObject::connect(&process_,&QProcess::errorOccurred,&process_,[this](QProcess::ProcessError error){
         if(!stopping_&&error==QProcess::FailedToStart){
-            startup_.stop();addSystemMessage("Could not start the local Chatbus "+label_+" runtime.");
+            startup_.stop();setConnectionState("error","Could not start the local Chatbus "+label_+" runtime.");
         }
     });
     QObject::connect(&process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&process_,[this](int,QProcess::ExitStatus){
         consume();startup_.stop();buffer_.clear();
-        if(!stopping_&&state_!="error"&&state_!="disconnected")addSystemMessage(label_+" connection closed. Select the room again to retry.");
-        state_.clear();
+        if(!stopping_&&state_!="error"&&state_!="disconnected")setConnectionState("disconnected",label_+" connection closed.");
     });
 }
 PublicLiveChannel::~PublicLiveChannel(){stop();}
@@ -71,15 +70,22 @@ void PublicLiveChannel::addSystemMessage(const QString &text)
     builder->channelName=getName();
     addMessage(builder.release(),MessageContext::Original);
 }
+void PublicLiveChannel::setConnectionState(QString state,QString detail)
+{
+    if(state_==state&&detail_==detail)return;
+    state_=std::move(state);detail_=std::move(detail);
+    connectionChanged.invoke();
+}
 void PublicLiveChannel::stop()
 {
-    stopping_=true;startup_.stop();state_.clear();
+    stopping_=true;startup_.stop();
     nativeTikTok_.reset();nativeYouTube_.reset();
     if(process_.state()!=QProcess::NotRunning){
         process_.closeWriteChannel();
         if(!process_.waitForFinished(800)){process_.kill();process_.waitForFinished(500);}
     }
     buffer_.clear();
+    setConnectionState("disconnected");
 }
 void PublicLiveChannel::connectRoom()
 {
@@ -88,36 +94,32 @@ void PublicLiveChannel::connectRoom()
     const bool hasConfig=config.open(QIODevice::ReadOnly)&&config.size()<=8192;
     const auto settings=hasConfig?QJsonDocument::fromJson(config.readAll()).object():QJsonObject{};
     if(provider_=="tiktok"&&settings["transport"].toString()!="pipe"){
-        stopping_=false;state_.clear();
+        stopping_=false;setConnectionState("connecting");
         nativeTikTok_=std::make_unique<NativeTikTokSession>(getName(),
             [this](QJsonObject event){receiveEvent(event);},
             [this](QString state,QString reason){
-                state_=state;
-                if(state=="connected")addSystemMessage("Connected to TikTok LIVE · read-only");
-                else if(state=="disconnected"&&!reason.isEmpty())addSystemMessage(reason+" Select the room again to retry.");
+                setConnectionState(std::move(state),std::move(reason));
             });
         nativeTikTok_->start();
         return;
     }
     if(provider_=="youtube"&&settings["transport"].toString()!="pipe"){
-        stopping_=false;state_.clear();
+        stopping_=false;setConnectionState("connecting");
         nativeYouTube_=std::make_unique<NativeYouTubeSession>(getName(),
             [this](QJsonObject event){receiveEvent(event);},
             [this](QString state,QString reason){
-                state_=state;
-                if(state=="connected")addSystemMessage("Connected to YouTube Live · read-only");
-                else if(state=="disconnected"&&!reason.isEmpty())addSystemMessage(reason+" Select the room again to retry.");
+                setConnectionState(std::move(state),std::move(reason));
             });
         nativeYouTube_->start();return;
     }
     if(!hasConfig){
-        addSystemMessage(label_+" runtime is not configured. See Chatterino12 setup.");return;
+        setConnectionState("error",label_+" runtime is not configured. See Chatterino12 setup.");return;
     }
     const auto node=settings["node"].toString(),entry=settings["entry"].toString();
     if(!QDir::isAbsolutePath(node)||!QDir::isAbsolutePath(entry)||!QFileInfo(node).isExecutable()||!QFileInfo(entry).isFile()){
-        addSystemMessage(label_+" runtime is unavailable. Check the local Chatbus installation.");return;
+        setConnectionState("error",label_+" runtime is unavailable. Check the local Chatbus installation.");return;
     }
-    stopping_=false;state_.clear();buffer_.clear();
+    stopping_=false;setConnectionState("connecting");buffer_.clear();
     process_.setProgram(node);process_.setArguments({entry,getName()});
     process_.setWorkingDirectory(QFileInfo(entry).absolutePath());
     process_.start();startup_.start(30000);
@@ -126,18 +128,17 @@ void PublicLiveChannel::consume()
 {
     if(stopping_){process_.readAllStandardOutput();return;}
     buffer_+=process_.readAllStandardOutput();
-    if(buffer_.size()>1048576){addSystemMessage(label_+" runtime exceeded the local input limit.");process_.kill();return;}
+    if(buffer_.size()>1048576){setConnectionState("error",label_+" runtime exceeded the local input limit.");process_.kill();return;}
     qsizetype end;
     while((end=buffer_.indexOf('\n'))>=0){
         auto line=buffer_.left(end);buffer_.remove(0,end+1);
         const auto packet=publiclive::parsePacket(line,getName(),provider_);
         if(packet.kind==publiclive::PacketKind::State){
             if(packet.text==state_)continue;
-            state_=packet.text;
-            if(state_=="connected"){startup_.stop();addSystemMessage("Connected to "+label_+" LIVE · read-only");}
-            else if(state_=="disconnected"){startup_.stop();addSystemMessage(label_+" LIVE ended or disconnected. Select the room again to retry.");}
+            setConnectionState(packet.text);
+            if(state_=="connected"||state_=="disconnected"||state_=="error")startup_.stop();
         }else if(packet.kind==publiclive::PacketKind::Error){
-            startup_.stop();addSystemMessage(label_+": "+packet.text);
+            startup_.stop();setConnectionState("error",packet.text);
         }else if(packet.kind==publiclive::PacketKind::Event)receiveEvent(packet.event);
     }
     if(buffer_.size()>262144){buffer_.clear();process_.kill();}

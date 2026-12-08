@@ -6,6 +6,7 @@
 
 #include "Application.hpp"
 #include "common/Args.hpp"
+#include "common/QLogging.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/chatbus/PublicLiveChannel.hpp"
@@ -15,7 +16,9 @@
 #include "singletons/Theme.hpp"
 #include "util/MultiChannel.hpp"
 #include "widgets/BasePopup.hpp"
-#include "widgets/helper/MicroNotebook.hpp"
+#include "widgets/helper/SizedNotebook.hpp"
+
+#include "widgets/helper/NotebookTab.hpp"
 
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -185,7 +188,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     auto &ui = this->ui_;
     auto *rootLayout = new QVBoxLayout(this->getLayoutContainer());
     rootLayout->setContentsMargins({});
-    ui.notebook = new MicroNotebook(this->getLayoutContainer());
+    ui.notebook = new SizedNotebook(this->getLayoutContainer());
     rootLayout->addWidget(ui.notebook, 1);
 
     ui.twitchPage = new QWidget;
@@ -214,6 +217,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                              ui.channelName->setFocus();
                              ui.channelName->selectAll();
                          }
+                         ui.notebook->updateGeometry();
                      });
 
     ui.channel->installEventFilter(&this->tabFilter_);
@@ -233,6 +237,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                      [this](bool enabled) {
                          auto &ui = this->ui_;
                          ui.whispersLabel->setVisible(enabled);
+                         ui.notebook->updateGeometry();
                      });
 
     ui.whispers->installEventFilter(&this->tabFilter_);
@@ -251,6 +256,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                      [this](bool enabled) {
                          auto &ui = this->ui_;
                          ui.mentionsLabel->setVisible(enabled);
+                         ui.notebook->updateGeometry();
                      });
 
     ui.mentions->installEventFilter(&this->tabFilter_);
@@ -267,6 +273,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                      [this](bool enabled) {
                          auto &ui = this->ui_;
                          ui.watchingLabel->setVisible(enabled);
+                         ui.notebook->updateGeometry();
                      });
 
     if (getApp()->getArgs().embeddedInHost)
@@ -290,6 +297,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                      [this](bool enabled) {
                          auto &ui = this->ui_;
                          ui.liveLabel->setVisible(enabled);
+                         ui.notebook->updateGeometry();
                      });
 
     ui.live->installEventFilter(&this->tabFilter_);
@@ -308,6 +316,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                      [this](bool enabled) {
                          auto &ui = this->ui_;
                          ui.automodLabel->setVisible(enabled);
+                         ui.notebook->updateGeometry();
                      });
 
     ui.automod->installEventFilter(&this->tabFilter_);
@@ -366,7 +375,7 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                 "Show multiple channels in one split. From the input box, you "
                 "can select an active/context channel to send messages in. "
                 "Report issues <a "
-                "href=\"https://github.com/SevenTV/chatterino7/issues\">here</"
+                "href=\"https://github.com/myrqyry/chatterino12/issues\">here</"
                 "a>.");
             descriptionLabel->setWordWrap(true);
             descriptionLabel->setOpenExternalLinks(true);
@@ -442,8 +451,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
 
 void SelectChannelDialog::ok()
 {
-    if(ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage)&&publiclive::normalizeRoom(ui_.tiktokName->text()).isEmpty()){ui_.tiktokName->setFocus();return;}
-    if(ui_.youtubePage&&ui_.notebook->isSelected(ui_.youtubePage)&&publiclive::normalizeYouTubeRoom(ui_.youtubeName->text()).isEmpty()){ui_.youtubeName->setFocus();return;}
+    if(ui_.tiktokPage&&(ui_.notebook->getSelectedPage() == ui_.tiktokPage)&&publiclive::normalizeRoom(ui_.tiktokName->text()).isEmpty()){ui_.tiktokName->setFocus();return;}
+    if(ui_.youtubePage&&(ui_.notebook->getSelectedPage() == ui_.youtubePage)&&publiclive::normalizeYouTubeRoom(ui_.youtubeName->text()).isEmpty()){ui_.youtubeName->setFocus();return;}
     // accept and close
     this->hasSelectedChannel_ = true;
     this->close();
@@ -454,6 +463,9 @@ void SelectChannelDialog::setSelectedChannel(
 {
     if (!channel_.has_value())
     {
+        this->ui_.notebook->select(this->ui_.twitchPage, false, false);
+        this->ui_.multiView->clear();
+        this->mcChannelIndex = 0;
         this->ui_.channel->setChecked(true);
 
         this->hasSelectedChannel_ = false;
@@ -466,6 +478,9 @@ void SelectChannelDialog::setSelectedChannel(
     assert(channel);
 
     this->selectedChannel_ = channel;
+    this->ui_.multiView->clear();
+    this->mcChannelIndex = 0;
+    this->ui_.notebook->select(this->ui_.twitchPage, false, false);
 
     switch (indirectChannel.getType())
     {
@@ -502,16 +517,17 @@ void SelectChannelDialog::setSelectedChannel(
         }
         break;
         case Channel::Type::Kick: {
-            this->ui_.kickName->setText(channel->getName());
-            this->ui_.kickName->selectAll();
             this->ui_.notebook->select(this->ui_.kickPage);
+            this->ui_.kickName->setText(channel->getName());
+            this->ui_.kickName->setFocus();
+            this->ui_.kickName->selectAll();
         }
         break;
         case Channel::Type::YouTube:
-            if(ui_.youtubePage){ui_.youtubeName->setText(channel->getName());ui_.notebook->select(ui_.youtubePage);}
+            if(ui_.youtubePage){ui_.notebook->select(ui_.youtubePage);ui_.youtubeName->setText(channel->getName());ui_.youtubeName->setFocus();ui_.youtubeName->selectAll();}
             break;
         case Channel::Type::TikTok:
-            if(ui_.tiktokPage){ui_.tiktokName->setText(channel->getName());ui_.notebook->select(ui_.tiktokPage);}
+            if(ui_.tiktokPage){ui_.notebook->select(ui_.tiktokPage);ui_.tiktokName->setText(channel->getName());ui_.tiktokName->setFocus();ui_.tiktokName->selectAll();}
             break;
         case Channel::Type::Multi: {
             const auto *mc = dynamic_cast<const MultiChannel *>(channel.get());
@@ -547,16 +563,16 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
         return this->selectedChannel_;
     }
 
-    if(ui_.youtubePage&&ui_.notebook->isSelected(ui_.youtubePage))return PublicLiveChannel::getOrCreate(ui_.youtubeName->text(),Channel::Type::YouTube);
-    if (ui_.tiktokPage&&ui_.notebook->isSelected(ui_.tiktokPage))return PublicLiveChannel::getOrCreate(ui_.tiktokName->text());
+    if(ui_.youtubePage&&(ui_.notebook->getSelectedPage() == ui_.youtubePage))return PublicLiveChannel::getOrCreate(ui_.youtubeName->text(),Channel::Type::YouTube);
+    if (ui_.tiktokPage&&(ui_.notebook->getSelectedPage() == ui_.tiktokPage))return PublicLiveChannel::getOrCreate(ui_.tiktokName->text());
 
-    if (this->ui_.notebook->isSelected(this->ui_.kickPage))
+    if ((this->ui_.notebook->getSelectedPage() == this->ui_.kickPage))
     {
         return getApp()->getKickChatServer()->getOrCreate(
             this->ui_.kickName->text().trimmed());
     }
 
-    if (this->ui_.notebook->isSelected(this->ui_.multiPage))
+    if ((this->ui_.notebook->getSelectedPage() == this->ui_.multiPage))
     {
         QVarLengthArray<MultiChannel::Spec, 4> specs;
         for (int i = 0; i < this->ui_.multiView->count(); i++)
@@ -750,7 +766,47 @@ void SelectChannelDialog::addShortcuts()
         {"scrollPage", nullptr},
         {"search", nullptr},
         {"delete", nullptr},
-        {"openTab", nullptr},
+        {
+            "openTab",
+            [this](const std::vector<QString> &arguments) -> QString {
+                if (arguments.empty())
+                {
+                    return "openTab shortcut called without arguments. "
+                           "Takes only "
+                           "one argument: tab specifier";
+                }
+                const auto &target = arguments.at(0);
+                if (target == u"last")
+                {
+                    this->ui_.notebook->selectLastTab();
+                }
+                else if (target == u"next")
+                {
+                    this->ui_.notebook->selectNextTab();
+                }
+                else if (target == u"previous")
+                {
+                    this->ui_.notebook->selectPreviousTab();
+                }
+                else
+                {
+                    bool ok = false;
+                    int result = target.toInt(&ok);
+                    if (ok)
+                    {
+                        this->ui_.notebook->selectVisibleIndex(result);
+                    }
+                    else
+                    {
+                        return QString("Invalid argument for openTab "
+                                       "shortcut: \"%1\". Use \"last\", "
+                                       "\"next\", \"previous\" or an integer.")
+                            .arg(target);
+                    }
+                }
+                return {};
+            },
+        },
     };
 
     this->shortcuts_ = getApp()->getHotkeys()->shortcutsForCategory(

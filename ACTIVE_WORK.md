@@ -69,3 +69,39 @@ The legacy helper is an explicit compatibility option, not a fallback.
 
 Public main is the publication and ongoing development target.
 Private repository history is retained separately.
+
+## Upstream picker and provider status — 2026-12-07
+
+Adapted upstream 03e443668 (#474) and 76b6123c5 (#7444)
+SizedNotebook channel picker to the existing five tabs (Twitch, Kick,
+TikTok, YouTube, Multi), preserving public-room validation and scoped
+selection. Picker reuse resets the prior platform and stale combined
+list; native notebook navigation shortcuts are supported. Issue links
+point to the public Chatterino12 repository. Applied upstream 86d536079
+Helix temporary-reference fix.
+
+Backported abe098aa7 (#7158) reusable SplitBanner and countdown
+formatting; retained the pinned-message behavior. PublicChatBanner
+uses connection state signals from the existing native and explicit
+compatibility readers, with a reconnect button on failure/disconnect
+and detail tooltip. It follows the active source in combined splits
+and hides for Twitch/Kick; connection notices no longer clutter chat.
+Existing message events and provider transport contracts preserved.
+
+RED/GREEN linked host tests cover five-tab picker, reuse and invalid
+URL rejection, banner state, active source switches, a failing helper
+configuration followed by a successful click-driven reconnect.
+All nine linked host test groups and isolated OBS module smoke passed
+(zero reported libobs leaks). These tests use controlled provider
+fixtures; prior real native provider tests remain separate evidence.
+No new live provider soak in this checkpoint.
+
+Upstream 573ab6344 chatterino-embed is a link-time Qt shared library,
+not an OBS module. Its AppPrivate setup is relevant, but our OBS
+session explicitly shuts down public providers and networking, handles
+dock ownership and unload. Retain the verified OBS lifecycle rather
+than introducing a redundant shared-library dependency. Next useful
+upstream work: command executor context, then selective Forserino
+appearance improvements and verified role-data integration. Do not
+remove rate limits or import bot JOIN behavior. Continue public main
+at origin myrqyry/chatterino12; private remote remains separate.
