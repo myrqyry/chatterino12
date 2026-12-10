@@ -31,6 +31,13 @@
 #include "common/network/NetworkResult.hpp"
 #include <QJsonArray>
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchAccount.hpp"
+#include "controllers/commands/builtin/twitch/Block.hpp"
+#include "providers/kick/KickChannel.hpp"
+#include "providers/kick/KickPrediction.hpp"
+#include "widgets/splits/KickPredictionWidget.hpp"
+#include "util/BoostJsonWrap.hpp"
+#include <boost/json/parse.hpp>
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "util/MultiChannel.hpp"
 #include <QJsonDocument>
@@ -216,6 +223,40 @@ int main(int argc, char **argv)
     auto channel = std::make_shared<Channel>("native-dock-test", Channel::Type::Misc);
     split->setChannel(IndirectChannel(channel));
     channel->addSystemMessage("Native chat renderer test");
+    {
+        // A real embedded split follows its selected Kick room's prediction.
+        auto kick=std::make_shared<KickChannel>("prediction-fixture");
+        const auto data=boost::json::parse(R"({"id":"p1","title":"Which scene?","state":"ACTIVE","duration":120,"outcomes":[{"id":"a","title":"A","vote_count":2,"total_vote_amount":100,"return_rate":1.5},{"id":"b","title":"B","vote_count":1,"total_vote_amount":50,"return_rate":3}]})");
+        auto prediction=KickPrediction::parse(BoostJsonObject(data.as_object()));
+        CHECK(prediction&&prediction->outcomes.size()==2&&prediction->totalVoteAmount()==150);
+        CHECK(prediction->outcomes[0].returnRate==1.5);
+        prediction->createdAt=QDateTime::currentDateTimeUtc();
+        CHECK(prediction->votingEndsAt()==prediction->createdAt.addSecs(120));
+        split->setChannel(IndirectChannel(kick));host.processEvents();
+        CHECK(split->getPredictionBanner()->isHidden());
+        CHECK(QSvgRenderer(QString(":/chatterino7/buttons/predictions.svg")).isValid());
+        kick->updatePrediction(*prediction);host.processEvents();
+        CHECK(!split->getPredictionBanner()->isHidden());
+        split->togglePredictionBanner();CHECK(split->getPredictionBanner()->isHidden());
+        prediction->outcomes[0].voteCount++;
+        kick->updatePrediction(*prediction);CHECK(split->getPredictionBanner()->isHidden());
+        prediction->state=KickPrediction::State::Resolved;
+        prediction->updatedAt=QDateTime::currentDateTimeUtc();
+        prediction->winningOutcomeID="b";
+        kick->updatePrediction(*prediction);host.processEvents();
+        CHECK(!split->getPredictionBanner()->isHidden());
+        CHECK(kick->currentPrediction()->winningOutcome()->id=="b");
+        split->setChannel(IndirectChannel(channel));host.processEvents();
+        CHECK(split->getPredictionBanner()->isHidden());
+        split->setChannel(IndirectChannel(kick));host.processEvents();
+        CHECK(!split->getPredictionBanner()->isHidden());
+        prediction->updatedAt=QDateTime::currentDateTimeUtc().addSecs(-60);
+        kick->updatePrediction(*prediction);host.processEvents();
+        CHECK(!kick->currentPrediction()&&split->getPredictionBanner()->isHidden());
+        split->setChannel(IndirectChannel(channel));host.processEvents();
+        std::cout<<"Kick prediction parse, display, dismissal, resolution and expiry passed"<<std::endl;
+    }
+
     {
         // A stalled peer must not keep the native transport thread or
         // listener alive after the dock shuts down.
@@ -1001,6 +1042,18 @@ printf closed > "$0.closed"
         CHECK(image.pixelColor(image.width()/2, image.height()/2) != QColor("#ff17dd"));
     }
 
+    {
+        auto twitch=std::make_shared<TwitchChannel>("executor-fixture");
+        auto anon=std::make_shared<TwitchAccount>("justinfan64537", "", "", "");
+        const CommandContext explicitContext{
+            .words={"/block","example"}, .channel=twitch,
+            .twitchChannel=twitch.get(), .kickChannel=nullptr, .executor=anon};
+        CHECK(explicitContext.executor==anon);
+        CHECK(anon->isAnon());
+        commands::blockUser(explicitContext);
+        CHECK(twitch->getLastMessage()->messageText.contains("logged in"));
+        std::cout<<"Explicit anonymous command executor rejected without provider action"<<std::endl;
+    }
     const auto beforeCommands = channel->getMessageSnapshot().size();
     const auto logPath = config.filePath("must-not-create.log");
     const CommandContext command{{"/debug-enable-logfile", logPath}, channel, nullptr, nullptr};

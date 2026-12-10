@@ -15,6 +15,8 @@ The name continues the Chatterino2 → Chatterino7 → Chatterino12 progression 
 - Public read-only rooms use compact connection status and room-specific reconnect controls. The split menu offers direct account navigation for Twitch/Kick and browser access for YouTube/TikTok. **Share this room with Overlay Kit** adds a room to the integration settings draft; sharing permissions still require explicit configuration and saving.
 - Configurable Twitch gigantified emotes with parser-resolved bridge metadata; idle button animation timers sleep until needed.
 - Upstream Twitch and Kick providers and 7TV, BTTV and FFZ support, including Chatterino7's emote and cosmetic implementations and native FFZ modifier effects.
+- Kick prediction banners display the selected room’s incoming prediction state, vote totals, countdown and resolution. Toggle the banner from its split header; it is read-only and does not cast votes or automatically export predictions.
+- Twitch built-in commands retain the initiating account in their command context rather than reselecting it when a deferred handler runs. Kick command routing is unchanged.
 - **Follow OBS theme**: use the active host palette and native Qt styles for chat surfaces, tabs, controls and settings. Compatible with Colorway, including Neumorphic palettes, and other OBS themes.
 - Compact 22-pixel chat chrome, palette-tinted MingCute icons and smaller settings navigation.
 - [OBS-aware preferences](docs/OBS_SETTINGS.md): standalone-only controls are omitted, automatic Streamer Mode follows active streaming/recording, and the dock gear and Tools open unified OBS integration settings, with full Chatterino preferences available in the same window.

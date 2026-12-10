@@ -5,11 +5,9 @@
 #include "Application.hpp"
 #include <QStringBuilder>
 #include "common/Channel.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
-#include "messages/MessageElement.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
@@ -228,8 +226,7 @@ QString pin(const CommandContext &ctx)
         return {};
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             u"You must be logged in to pin messages!"_s);
@@ -256,7 +253,7 @@ QString pin(const CommandContext &ctx)
         ctx.twitchChannel->shared_from_this());
     if (ctx.words.size() == 1)
     {
-        showCurrentlyPinnedMessage(chan, *currentUser);
+        showCurrentlyPinnedMessage(chan, *ctx.executor);
         return {};
     }
 
@@ -269,11 +266,11 @@ QString pin(const CommandContext &ctx)
 
     if (!action->messageID.isEmpty())
     {
-        chan->pinMessageAs(action->messageID, action->duration, *currentUser);
+        chan->pinMessageAs(action->messageID, action->duration, *ctx.executor);
         return {};
     }
 
-    sendPinnedMessage(chan, currentUser, action->text, action->duration);
+    sendPinnedMessage(chan, ctx.executor, action->text, action->duration);
     return {};
 }
 
@@ -291,8 +288,7 @@ QString unpin(const CommandContext &ctx)
         return {};
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             u"You must be logged in to unpin messages!"_s);
@@ -310,8 +306,9 @@ QString unpin(const CommandContext &ctx)
     if (ctx.words.size() == 1)
     {
         getHelix()->getPinnedChatMessage(
-            chan->roomId(), currentUser->getUserId(),
-            [weak = std::weak_ptr(chan), currentUser](const auto &result) {
+            chan->roomId(), ctx.executor->getUserId(),
+            [weak = std::weak_ptr(chan),
+             currentUser{ctx.executor}](const auto &result) {
                 auto chan = weak.lock();
                 if (!chan)
                 {
@@ -336,7 +333,7 @@ QString unpin(const CommandContext &ctx)
         return {};
     }
 
-    chan->unpinMessageAs(ctx.words.at(1), *currentUser);
+    chan->unpinMessageAs(ctx.words.at(1), *ctx.executor);
     return {};
 }
 

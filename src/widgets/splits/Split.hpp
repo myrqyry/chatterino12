@@ -24,6 +24,7 @@ class SplitInput;
 class SplitContainer;
 class SplitOverlay;
 class PinnedMessageWidget;
+class KickPredictionWidget;
 class PublicChatBanner;
 class SelectChannelDialog;
 class OverlayWindow;
@@ -59,6 +60,7 @@ public:
     ChannelView &getChannelView();
     SplitInput &getInput();
     [[nodiscard]] PinnedMessageWidget *getPinnedBanner() const;
+    [[nodiscard]] KickPredictionWidget *getPredictionBanner() const;
 
     IndirectChannel getIndirectChannel() const;
     ChannelPtr getChannel() const;
@@ -178,6 +180,7 @@ private:
     QVBoxLayout *const vbox_;
     SplitHeader *const header_;
     PinnedMessageWidget *const pinnedBanner_;
+    KickPredictionWidget *const predictionBanner_;
     PublicChatBanner *const publicBanner_;
     ChannelView *const view_;
     SplitInput *const input_;
@@ -223,6 +226,7 @@ public Q_SLOTS:
     void openSubPage();
     void reconnect();
     void togglePinnedBanner();
+    void togglePredictionBanner();
 };
 
 }  // namespace chatterino

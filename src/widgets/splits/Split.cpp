@@ -42,6 +42,7 @@
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/DraggedSplit.hpp"
 #include "widgets/splits/PinnedMessageWidget.hpp"
+#include "widgets/splits/KickPredictionWidget.hpp"
 #include "widgets/splits/PublicChatBanner.hpp"
 #include "providers/chatbus/PublicLiveChannel.hpp"
 #include "widgets/splits/SplitContainer.hpp"
@@ -101,6 +102,7 @@ Split::Split(QWidget *parent)
     , vbox_(new QVBoxLayout(this))
     , header_(new SplitHeader(this))
     , pinnedBanner_(new PinnedMessageWidget(this))
+    , predictionBanner_(new KickPredictionWidget(this))
     , publicBanner_(new PublicChatBanner(this))
     , view_(new ChannelView(this, this, ChannelView::Context::None,
                             getSettings()->scrollbackSplitLimit))
@@ -117,6 +119,7 @@ Split::Split(QWidget *parent)
 
     this->vbox_->addWidget(this->header_);
     this->vbox_->addWidget(this->pinnedBanner_);
+    this->vbox_->addWidget(this->predictionBanner_);
     this->vbox_->addWidget(this->publicBanner_);
     this->vbox_->addWidget(this->view_, 1);
     this->vbox_->addWidget(this->input_);
@@ -733,6 +736,11 @@ PinnedMessageWidget *Split::getPinnedBanner() const
     return this->pinnedBanner_;
 }
 
+KickPredictionWidget *Split::getPredictionBanner() const
+{
+    return this->predictionBanner_;
+}
+
 void Split::updateInputPlaceholder()
 {
     auto channel = this->getChannel();
@@ -980,6 +988,7 @@ void Split::updateChannelConnections()
     this->publicBanner_->setChannel(std::dynamic_pointer_cast<PublicLiveChannel>(this->getSelectedChannel()));
     auto *tc = dynamic_cast<TwitchChannel *>(channel);
     auto *kc = dynamic_cast<KickChannel *>(channel);
+    this->predictionBanner_->setChannel(kc);
     if (tc)
     {
         this->usermodeChangedConnection_ = tc->userStateChanged.connect([this] {
@@ -1438,6 +1447,11 @@ void Split::reconnect()
 void Split::togglePinnedBanner()
 {
     this->pinnedBanner_->toggleUserPinned();
+}
+
+void Split::togglePredictionBanner()
+{
+    this->predictionBanner_->toggleUserShown();
 }
 
 void Split::dragEnterEvent(QDragEnterEvent *event)

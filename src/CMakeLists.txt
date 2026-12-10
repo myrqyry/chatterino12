@@ -487,6 +487,8 @@ set(SOURCE_FILES
         providers/kick/KickLiveUpdates.hpp
         providers/kick/KickMessageBuilder.cpp
         providers/kick/KickMessageBuilder.hpp
+        providers/kick/KickPrediction.cpp
+        providers/kick/KickPrediction.hpp
 
         providers/kick/ws/KickCentrifugoManager.cpp
         providers/kick/ws/KickPusherManager.cpp
@@ -999,6 +1001,8 @@ set(SOURCE_FILES
         widgets/splits/SplitBanner.hpp
         widgets/splits/PublicChatBanner.cpp
         widgets/splits/PublicChatBanner.hpp
+        widgets/splits/KickPredictionWidget.cpp
+        widgets/splits/KickPredictionWidget.hpp
         )
 
 if (APPLE)
