@@ -36,6 +36,21 @@ a legal determination. System Boost, OpenSSL, Qt and OBS also have their
 own licensing terms; the actual linked dependency set must be checked
 for each released platform and build configuration.
 
+### Native test package notice evidence
+
+The Linux qualification script stages a separate `data/dependency-notices/`
+directory from the exact committed project notices and 11 initialized pinned
+submodule license files. Its inventory records the source commit, dependency
+commits, notice SHA-256 values and remaining review requirements. The verifier
+rejects missing/mismatched gitlinks, tracked dependency changes, altered
+notices and unexpected staged files; it checks the notice inventory again
+after package extraction. Run `python3 scripts/test-obs-notices.py` for the
+offline regressions (initialized Linux dependencies required).
+
+This is a test-package evidence improvement, not a complete bill of materials,
+corresponding-source bundle, redistribution approval or change to the ordinary
+local installer. Artifact uploads remain disabled.
+
 ## Before publishing binaries
 
 OBS Studio is GPL-2.0-or-later. The OBS project requires plugin distributors
