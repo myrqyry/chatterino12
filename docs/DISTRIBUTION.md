@@ -51,6 +51,25 @@ This is a test-package evidence improvement, not a complete bill of materials,
 corresponding-source bundle, redistribution approval or change to the ordinary
 local installer. Artifact uploads remain disabled.
 
+### Linux OBS source candidate
+
+`python3 scripts/obs-source.py /path/to/source-candidate.tar.gz` exports
+the exact committed project and eleven pinned dependency trees, verifies
+every regular file and executable mode against Git objects, and records
+omitted optional gitlinks, development guidance and upstream settings
+test-only symlinks. The pinned aliases in nested dependency test trees are
+recorded rather than duplicated. The generated SOURCE-CANDIDATE.json records
+file hashes, exact source/dependency identities and limitations. Use
+`--verify` with the same source checkout and initialized dependencies to
+check the archive again. The Linux native qualification script now produces
+this source candidate locally on its runner, with its own SHA-256 checksum.
+No artifact upload is enabled.
+
+This is a candidate for the Linux OBS build profile only, not certified
+complete corresponding source: SDK/system dependencies, optional upstream
+build modes and their tests are not bundled, and the exact binary-to-source
+build and redistribution review are still outstanding.
+
 ## Before publishing binaries
 
 OBS Studio is GPL-2.0-or-later. The OBS project requires plugin distributors

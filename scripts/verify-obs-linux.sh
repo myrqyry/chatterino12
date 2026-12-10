@@ -54,4 +54,8 @@ mkdir "$work/extracted"
 tar -xzf "$work/$archive" -C "$work/extracted"
 diff -qr "$stage" "$work/extracted/$module"
 python3 "$root/scripts/obs-notices.py" --verify "$work/extracted/$module/data/dependency-notices"
+# Keep this source candidate on the runner. Uploads remain disabled.
+PYTHONDONTWRITEBYTECODE=1 python3 "$root/scripts/test-obs-source.py"
+PYTHONDONTWRITEBYTECODE=1 python3 "$root/scripts/obs-source.py" "$work/chatterino12-linux-source-candidate.tar.gz"
+(cd "$work" && sha256sum chatterino12-linux-source-candidate.tar.gz > SOURCE-SHA256SUMS && sha256sum -c SOURCE-SHA256SUMS)
 echo "Verified native test package (not a release): $work/$archive"
