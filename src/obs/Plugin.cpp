@@ -32,6 +32,7 @@
 #include <QThread>
 #include <QVBoxLayout>
 #include <util/bmem.h>
+#include <util/config-file.h>
 
 #include <memory>
 #include <stdexcept>
@@ -82,6 +83,34 @@ class Session
     std::unique_ptr<Application> application;
     std::unique_ptr<obschat::ChatBridge> chatBridge;
     QPointer<QAction> settingsAction;
+    obs_hotkey_id privacyHotkey=OBS_INVALID_HOTKEY_ID;
+    obs_hotkey_id clearHotkey=OBS_INVALID_HOTKEY_ID;
+    static constexpr const char *PrivacyHotkeyName="Chatterino12.ToggleOverlayPrivacyPause";
+    static constexpr const char *ClearHotkeyName="Chatterino12.EmergencyClearOverlays";
+    static void onPrivacyHotkey(void *data,obs_hotkey_id,obs_hotkey_t *,bool pressed)
+    {
+        if(!pressed)return;
+        auto *bridge=static_cast<obschat::ChatBridge *>(data);
+        QMetaObject::invokeMethod(bridge,[bridge]{bridge->setPrivacyPaused({},!bridge->privacyPaused());},Qt::QueuedConnection);
+    }
+    static void onClearHotkey(void *data,obs_hotkey_id,obs_hotkey_t *,bool pressed)
+    {
+        if(!pressed)return;
+        auto *bridge=static_cast<obschat::ChatBridge *>(data);
+        QMetaObject::invokeMethod(bridge,[bridge]{bridge->emergencyClear();},Qt::QueuedConnection);
+    }
+    static void loadHotkey(obs_hotkey_id id,const char *name)
+    {
+        if(id==OBS_INVALID_HOTKEY_ID)return;
+        auto *profile=obs_frontend_get_profile_config();
+        const auto *json=profile?config_get_string(profile,"Hotkeys",name):nullptr;
+        auto *data=json?obs_data_create_from_json(json):nullptr;
+        auto *bindings=data?obs_data_get_array(data,"bindings"):nullptr;
+        if(!bindings)bindings=obs_data_array_create();
+        obs_hotkey_load(id,bindings);
+        obs_data_array_release(bindings);
+        if(data)obs_data_release(data);
+    }
     bool asyncStarted = false;
     bool networkStarted = false;
     bool initialized = false;
@@ -123,6 +152,12 @@ public:
         }
         chatBridge=std::make_unique<obschat::ChatBridge>(
             QDir(paths.settingsDirectory).filePath("chat-event-bridge.json"),obs_get_signal_handler());
+        contents->setPrivacyWidget(chatBridge->createPrivacyControls(contents));
+        privacyHotkey=obs_hotkey_register_frontend(PrivacyHotkeyName,"Chatterino12: Toggle overlay privacy pause",onPrivacyHotkey,chatBridge.get());
+        clearHotkey=obs_hotkey_register_frontend(ClearHotkeyName,"Chatterino12: Emergency clear overlays",onClearHotkey,chatBridge.get());
+        reloadHotkeys();
+        if(privacyHotkey!=OBS_INVALID_HOTKEY_ID&&clearHotkey!=OBS_INVALID_HOTKEY_ID)
+            blog(LOG_INFO,"[Chatterino7] privacy hotkeys registered");
         settingsAction = static_cast<QAction *>(
             obs_frontend_add_tools_menu_qaction("Chatterino12 Settings"));
         if (settingsAction)
@@ -135,6 +170,12 @@ public:
         application->connect();
     }
 
+    void reloadHotkeys()
+    {
+        loadHotkey(privacyHotkey,PrivacyHotkeyName);
+        loadHotkey(clearHotkey,ClearHotkeyName);
+    }
+
     void refreshTheme()
     {
         if (initialized && application->getThemes()->isHostTheme())
@@ -145,6 +186,10 @@ public:
     {
         if (settingsAction)
             delete settingsAction;
+        // Unregister callbacks before destroying their QObject receiver.
+        if(privacyHotkey!=OBS_INVALID_HOTKEY_ID)obs_hotkey_unregister(privacyHotkey);
+        if(clearHotkey!=OBS_INVALID_HOTKEY_ID)obs_hotkey_unregister(clearHotkey);
+        privacyHotkey=clearHotkey=OBS_INVALID_HOTKEY_ID;
         PublicLiveChannel::shutdownAll();
         chatBridge.reset();
         if (application)
@@ -234,6 +279,9 @@ void onFrontendEvent(enum obs_frontend_event event, void *)
             if (session)
                 hostbroadcast::set(obs_frontend_streaming_active() ||
                                    obs_frontend_recording_active());
+            break;
+        case OBS_FRONTEND_EVENT_PROFILE_CHANGED:
+            if(session)session->reloadHotkeys();
             break;
         case OBS_FRONTEND_EVENT_THEME_CHANGED:
             if (session) session->refreshTheme();

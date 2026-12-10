@@ -30,6 +30,12 @@ public:
         return QSize(340, 360).expandedTo(minimumSizeHint());
     }
 
+    void setPrivacyWidget(QWidget *widget)
+    {
+        static_cast<QVBoxLayout *>(layout())->insertWidget(0,widget);
+        updateGeometry();
+    }
+
     void setChatWidget(QWidget *widget)
     {
         widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

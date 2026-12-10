@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "obs/ChatEvent.hpp"
+#include "obs/RewardInput.hpp"
 #include "util/BoostJsonWrap.hpp"
 
 namespace chatterino::obschat {
 // Map only documented fields already consumed by the native Kick handlers.
 // No raw provider payload is forwarded.
 inline QJsonObject kickEvent(const QString &channel,const QString &channelId,
-                             std::string_view kind,BoostJsonObject p,qint64 now)
+                             std::string_view kind,BoostJsonObject p,qint64 now,bool includeRewardInput=false)
 {
     auto str=[](BoostJsonValue v,qsizetype max=128){
         auto s=v.toQString();return s.size()<=max?s:QString{};
@@ -63,7 +64,7 @@ inline QJsonObject kickEvent(const QString &channel,const QString &channelId,
         if(!rewardId.isEmpty())reward["id"]=rewardId;
         auto cost=p["reward"]["cost"].toInt64(-1);if(cost>=0&&cost<=9007199254740991LL)reward["cost"]=static_cast<qint64>(cost);
         data["reward"]=reward;if(!eventId.isEmpty())data["redemptionId"]=eventId;
-        auto input=str(p["user_input"],240);if(!input.isEmpty())data["userInput"]=input;
+        if(includeRewardInput&&p["user_input"].isString())applyRewardInput(data,str(p["user_input"],240),true);
     }else if(kind=="PinnedMessageCreatedEvent"){
         auto message=p["message"];auto messageId=id(message["id"]);
         auto name=str(message["sender"]["username"],100);

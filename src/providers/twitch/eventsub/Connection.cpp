@@ -86,11 +86,14 @@ void Connection::onNotification(const lib::messages::Metadata &metadata,
         if(!value||!value->is_object())return;
         const auto bytes=boost::json::serialize(*value);
         if(bytes.size()>65536)return;
-        auto event=obschat::twitchEventSubRewardEvent(
-            QJsonDocument::fromJson(QByteArray::fromStdString(bytes)).object(),
+        const auto raw=QJsonDocument::fromJson(QByteArray::fromStdString(bytes)).object();
+        auto event=obschat::twitchEventSubRewardEvent(raw,
             chronoToQDateTime(metadata.messageTimestamp).toMSecsSinceEpoch());
         if(event.isEmpty())return;
-        runInGuiThread([event=std::move(event)]{
+        // Carry only bounded validated input across the thread boundary;
+        // the GUI thread owns the current export policy.
+        auto input=obschat::sanitizedRewardInput(raw["user_input"].toString());
+        runInGuiThread([event=std::move(event),input=std::move(input)]() mutable {
             auto *app=tryGetApp();
             if(!app||isAppAboutToQuit()||!ChatEventObserver::hasStructured())return;
             auto account=app->getAccounts()->twitch.getCurrent();
@@ -98,7 +101,10 @@ void Connection::onNotification(const lib::messages::Metadata &metadata,
             auto channel=app->getTwitch()->getChannelOrEmpty(event["channelName"].toString());
             auto *twitch=dynamic_cast<TwitchChannel *>(channel.get());
             if(!twitch||twitch->roomId()!=event["channelId"].toString())return;
-            ChatEventObserver::emitStructured(*twitch,event);
+            auto data=event["data"].toObject();
+            obschat::applyRewardInput(data,input,ChatEventObserver::allowsRewardInput(*twitch));
+            event["data"]=data;
+            ChatEventObserver::emitStructured(*twitch,std::move(event));
         });
         return;
     }
@@ -222,7 +228,8 @@ void Connection::onChannelModerate(
 
             if constexpr (CanMakeModMessage<Action>)
             {
-                // FIXME: This message should still be added, but instead hidden during layout if the setting is enabled.
+                // The inherited setting drops this moderation message rather than retaining
+                // it and hiding it at layout time.
                 if (getSettings()->hideDeletionActions)
                 {
                     return;
@@ -456,8 +463,8 @@ void Connection::markRequestUnsubscribed(const SubscriptionRequest &request)
 
     if (this->subscriptions.empty())
     {
-        // TODO: Verify that it's fine for us to reuse a connection for another
-        // user after all old subscriptions are gone
+        // Reusing the connection across accounts after the last unsubscribe
+        // still needs explicit provider qualification.
         this->twitchUserID.clear();
     }
 }

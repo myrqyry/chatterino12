@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "obs/ChatEvent.hpp"
+#include "obs/RewardInput.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/eventsub/SubscriptionRequest.hpp"
 
 namespace chatterino::obschat {
-inline QJsonObject twitchRewardEvent(const QString &channel,const QJsonObject &redemption,qint64 now)
+inline QJsonObject twitchRewardEvent(const QString &channel,const QJsonObject &redemption,qint64 now,bool includeRewardInput=false)
 {
     auto bounded=[](const QJsonObject &o,const QString &key,qsizetype max=128){
         auto s=o[key].toString();return s.size()<=max?s:QString{};
@@ -44,8 +45,8 @@ inline QJsonObject twitchRewardEvent(const QString &channel,const QJsonObject &r
     if(redeemed.isValid()){data["redeemedAt"]=redeemed.toUTC().toString(Qt::ISODateWithMs);now=redeemed.toMSecsSinceEpoch();}
     auto status=bounded(redemption,"status",32);
     if(status=="unfulfilled"||status=="fulfilled"||status=="canceled")data["status"]=status;
-    // User input from a redemption payload is not necessarily public chat.
-    // Do not export it, the reward prompt, or arbitrary provider fields.
+    // Private by default; never export reward prompts or arbitrary raw fields.
+    if(includeRewardInput)applyRewardInput(data,redemption["user_input"].toString(),true);
     auto out=envelope("twitch",channel,"reward-redemption",now);
     if(out.isEmpty())return {};
     QJsonObject user{{"platform","twitch"},{"username",username.toLower()}};
@@ -56,13 +57,14 @@ inline QJsonObject twitchRewardEvent(const QString &channel,const QJsonObject &r
 }
 // Official EventSub custom redemption payload. Normalize the explicit fields
 // into the same evidence path as the existing native provider notification.
-inline QJsonObject twitchEventSubRewardEvent(const QJsonObject &event,qint64 now)
+inline QJsonObject twitchEventSubRewardEvent(const QJsonObject &event,qint64 now,bool includeRewardInput=false)
 {
     auto out=twitchRewardEvent(event["broadcaster_user_login"].toString(),
         QJsonObject{{"id",event["id"]},{"channel_id",event["broadcaster_user_id"]},
             {"redeemed_at",event["redeemed_at"]},{"status",event["status"]},{"reward",event["reward"]},
+            {"user_input",includeRewardInput?event["user_input"]:QJsonValue{}},
             {"user",QJsonObject{{"id",event["user_id"]},{"login",event["user_login"]},
-                                {"display_name",event["user_name"]}}}},now);
+                                {"display_name",event["user_name"]}}}},now,includeRewardInput);
     if(!out.isEmpty()){
         auto data=out["data"].toObject();data["source"]="twitch-eventsub";out["data"]=data;
     }

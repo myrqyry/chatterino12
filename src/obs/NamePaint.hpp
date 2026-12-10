@@ -156,7 +156,7 @@ inline QJsonObject normalizeNamePaint(const QJsonObject &raw)
         if(shadows.size()>=6)break;
         auto s=v.toObject();auto c=paintColor(s["color"]);
         auto x=s["x_offset"].toDouble(NAN),y=s["y_offset"].toDouble(NAN),r=s["radius"].toDouble(NAN);
-        if(!c||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(r)||std::abs(x)>40||std::abs(y)>40||r<=0||r>40)continue;
+        if(!c||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(r)||std::abs(x)>40||std::abs(y)>40||r<0||r>40)continue;
         shadows.append(QJsonObject{{"xOffset",x},{"yOffset",y},{"radius",r},{"color",*c}});
     }
     if(!shadows.isEmpty())out["shadows"]=shadows;

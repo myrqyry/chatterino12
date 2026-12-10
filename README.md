@@ -20,7 +20,7 @@ The name continues the Chatterino2 → Chatterino7 → Chatterino12 progression 
 - [OBS-aware preferences](docs/OBS_SETTINGS.md): standalone-only controls are omitted, automatic Streamer Mode follows active streaming/recording, and the dock gear and Tools open unified OBS integration settings, with full Chatterino preferences available in the same window.
 - Independent accounts, preferences, themes and cache under the OBS module configuration directory.
 - Resizable, floatable native dock; sensible content size hints prevent vertical collapse.
-- Opt-in [native chat event bridge](docs/CHAT_EVENT_BRIDGE.md) for Overlay Kit and OBS automation, with channel-scoped events and actions.
+- Opt-in [native chat event bridge](docs/CHAT_EVENT_BRIDGE.md) for Overlay Kit and OBS automation, with channel-scoped events and actions. Named overlay grants, per-room action permissions, optional moderation delay and reconnect recovery, privacy pause and emergency clear, account/prefix filters and scoped audience observations.
 - OBS-first build defaults; optional upstream standalone build for comparison and maintenance.
 
 ## Repository layout

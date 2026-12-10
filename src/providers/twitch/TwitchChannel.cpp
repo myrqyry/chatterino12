@@ -618,6 +618,11 @@ std::optional<ChannelPointReward> TwitchChannel::channelPointReward(
 void TwitchChannel::updateStreamStatus(
     const std::optional<HelixStream> &helixStream, bool isInitialUpdate)
 {
+    if(ChatEventObserver::hasState(*this))
+        ChatEventObserver::emitState(*this,obschat::streamTransition("twitch",this->getName(),bool(helixStream),
+            helixStream?helixStream->id:QString{},helixStream?helixStream->title:QString{},
+            helixStream?QDateTime::fromString(helixStream->startedAt,Qt::ISODate):QDateTime{},
+            QDateTime::currentMSecsSinceEpoch()));
     if (helixStream)
     {
         auto stream = *helixStream;
@@ -1482,6 +1487,12 @@ void TwitchChannel::markDisconnected()
     }
 
     this->disconnected_ = true;
+    if(ChatEventObserver::hasState(*this))
+    {
+        auto event=obschat::envelope("twitch",this->getName(),"system",QDateTime::currentMSecsSinceEpoch());
+        event["data"]=QJsonObject{{"kind","state-invalidated"}};
+        ChatEventObserver::emitState(*this,event);
+    }
 }
 
 void TwitchChannel::loadRecentMessages()
@@ -1974,9 +1985,7 @@ void TwitchChannel::setCheerEmoteSets(
             cheerEmote.minBits = tier.minBits;
             cheerEmote.regex = cheerEmoteSet.regex;
 
-            // TODO(pajlada): We currently hardcode dark here :|
-            // We will continue to do so for now since we haven't had to
-            // solve that anywhere else
+            // Cheer images currently use the dark-theme variant for every theme.
 
             // Combine the prefix (e.g. BibleThump) with the tier (1, 100 etc.)
             auto emoteTooltip = set.prefix + tier.id + "<br>Twitch Cheer Emote";
@@ -2763,6 +2772,17 @@ void TwitchChannel::refreshPinnedMessage(bool announce, bool observationsOnly)
                     ChatEventObserver::emitStructured(*self,obschat::twitchUnpinEvent(
                         self->getName(),self->pinnedMessage_->messageID,now));
             }
+            if(ChatEventObserver::hasState(*self))
+            {
+                const auto now=QDateTime::currentMSecsSinceEpoch();
+                if(msg)ChatEventObserver::emitState(*self,obschat::twitchPinEvent(self->getName(),*msg,now));
+                else
+                {
+                    auto empty=obschat::envelope("twitch",self->getName(),"message-unpin",now);
+                    empty["data"]=QJsonObject{{"source","twitch-native-pin"}};
+                    ChatEventObserver::emitState(*self,empty);
+                }
+            }
             self->pinnedMessageObserved_=true;
             if (msg)
             {
@@ -2792,7 +2812,7 @@ void TwitchChannel::clearPinnedMessage(bool announce)
     // Invalidate an in-flight fetch even if the local pin has not arrived.
     ++this->pinnedMessageRequestId_;
     this->pinnedMessageObserved_=true;
-    if(announce && this->pinnedMessage_ && ChatEventObserver::hasStructured())
+    if(announce && this->pinnedMessage_ && (ChatEventObserver::hasStructured()||ChatEventObserver::hasState(*this)))
         ChatEventObserver::emitStructured(*this,obschat::twitchUnpinEvent(
             this->getName(),this->pinnedMessage_->messageID,QDateTime::currentMSecsSinceEpoch()));
     if (!this->pinnedMessage_)

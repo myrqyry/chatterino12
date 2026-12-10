@@ -29,7 +29,7 @@ Both outputs and incoming actions are disabled by default.
    silently fall back.
 
 The HTTP stream defaults to 127.0.0.1:5220 and uses server-sent events (SSE).
-It requires a random local bearer token, includes no history replay, and has
+It requires a random local bearer token, defaults to no history replay, and has
 bounded clients, event sizes and buffering. Treat the endpoint and copied
 browser-source links as private. Browser links keep the endpoint in the URL
 fragment; do not share them in presets, screenshots or public backups.
@@ -68,9 +68,37 @@ there is no concurrent hybrid event-family arbitration yet. A discovery grant
 means the room is on the sharing allowlist, not proof the provider is online.
 Each event carries a session-local `bridgeSequence` and cumulative
 `bridgeDropped` queue-overflow count. A filtered client can legitimately see
-sequence gaps from other channels; these fields do not implement replay or
-guaranteed delivery. SSE open means local transport connected, not verified
+sequence gaps from other channels; these fields alone do not guarantee delivery. SSE open means local transport connected, not verified
 provider connection health.
+
+## Optional overlay controls
+
+The integration settings include named, independently revocable read-only
+overlay grants, including composite shared-room selections. Keep copied
+links private. Access is restricted to the saved room selection and
+intended audience. Grant management is saved separately from ordinary
+room selection; review the grant manager before sharing a link.
+
+- **Export moderation delay** holds message-bearing exports for up to ten
+  seconds and removes messages moderated before their deadline. Default off.
+- **Reconnect recovery** optionally retains a bounded short-lived replay of
+  eligible chat and removal controls; it does not replay social alerts.
+- **Privacy pause** discards queued and held content for a selected room or
+  all rooms and invalidates old replay state. Emergency clear clears the
+  overlay, not provider history. Both have native OBS hotkeys.
+- **Exclude chat accounts/prefixes** filters ordinary exported chat, not the
+  underlying provider connection. Attributed Twitch shared chat and reward
+  input sharing require explicit opt-in.
+- Native actions require per-room permission for reconnect, clear or send;
+  sending also requires the separate send opt-in. Public read-only provider
+  rooms cannot send chat or reconnect through the native action interface.
+
+Work is gated on enabled native output or authorized subscriber demand.
+Queue and payload sizes are bounded; oversized messages preserve their
+authoritative text and identifiers where possible, otherwise are dropped
+and counted. Initial provider state is delivered separately from chat and
+replay. These settings govern outbound overlays, not the moderation state
+of the original provider.
 
 ## Sharing rooms already open in the dock
 
@@ -136,7 +164,7 @@ unbans and room settings from explicit payload fields before display conversion.
 Twitch live IRC USERNOTICE exports subscription/resub, gift batches and raid
 events with available counts, months, tiers and streaks. A matching rendered
 subscription message is merged into the queued notice to preserve resolved
-artwork without a second alert. The bridge rejects mirrored shared-chat notices,
+artwork without a second alert. Mirrored shared-chat notices are excluded by default; explicitly enabled Twitch rooms may export attributed shared-chat observations. The bridge
 respects existing ignore filtering, and does not export history notices.
 Anonymous notices omit actor identity. A live IRC CLEARCHAT with a target
 exports a distinct timeout or ban, including target ID and duration when present.
@@ -305,7 +333,7 @@ channel IDs that resolve later.
 
 Redemption ID and reward catalog ID remain distinct. Exported evidence
 includes reward title, cost, actor, timestamp and status when supplied.
-Private redemption input, prompt and unrecognized raw fields are excluded.
+Private redemption input is excluded by default. Optional reward-input sharing permits bounded validated input; prompt and unrecognized raw fields remain excluded.
 The existing native legacy notification path also normalizes compatible
 redemptions and Power-up metadata, with event-ID deduplication across paths.
 Legacy PubSub was officially retired on April 14, 2025; that fallback is not
@@ -318,8 +346,7 @@ where the current account has moderator/broadcaster rights. Emit changes,
 not the first observed state; a pin may be missed if it is created and
 removed between polls. Provider notifications and confirmed native unpins
 also use the same event projection. Request generations and account checks
-prevent stale results after unpin/account change. Pin snapshots for a newly
-connected overlay are not yet implemented.
+prevent stale results after unpin/account change. Eligible connected overlays receive separately framed, scoped initial state, including retained fresh pin observations.
 
 Reference: [EventSub reward topic](https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelchannel_points_custom_reward_redemptionadd),
 [Helix reference](https://dev.twitch.tv/docs/api/reference),
@@ -328,7 +355,7 @@ Reference: [EventSub reward topic](https://dev.twitch.tv/docs/eventsub/eventsub-
 
 Emit action requests with `signal_handler_signal` and the declared calldata
 fields. Requests are marshalled onto the GUI thread. Enable actions explicitly
-and restrict them to configured channels.
+and restrict each action to explicitly permitted configured channels.
 
 | Action | Meaning |
 | --- | --- |
@@ -351,10 +378,9 @@ the actual built viewer with a native channel event stream.
 
 This is an initial contract, not full provider-event coverage. Remaining
 work includes additional cosmetic discovery, partial cosmetic-update dispatch, intrinsic asset dimensions,
-Twitch moderation EventSub arbitration, automatic reward/Power-up EventSub and pin snapshots,
-stream and connection snapshots, provider authorization and state discovery, follows, additional
-engagement and reward families, snapshots/recovery, and more explicit
-permission-scoped actions. Structured events with no provider ID are not yet
+Twitch moderation EventSub arbitration, automatic reward/Power-up EventSub,
+additional provider connection snapshots, provider authorization and state discovery, follows,
+additional engagement and reward families, and live consumer qualification. Structured events with no provider ID are not yet
 deduplicated across upstream deliveries. A consumer-side macro editor is not yet integrated.
 Authenticated provider sends, real live events across all providers and OBS
 CEF compatibility for this new transport remain to be qualified.
@@ -365,8 +391,9 @@ A paired room's existing authenticated, channel-scoped event stream may
 also carry named SSE events `synapse-audience-v1`. These are not chat
 events, replay history, automation cues or a new action endpoint. The
 bridge only polls the optional Timeline room-qualified reader for an
-allowlisted room with a ready, explicitly scoped client. Unscoped
-master-token streams do not receive observations. Provider disarm, room
+allowlisted room with a ready, explicitly single-room-scoped client. Unscoped
+master-token and composite streams do not receive observations. Global or
+room privacy pause suspends polling and delivery; paused observations are not replayed. Provider disarm, room
 change or expiry stops delivery. The reader has no permission to write
 settings or chat; no new grant or port is introduced.
 

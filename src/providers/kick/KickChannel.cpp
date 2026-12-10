@@ -114,8 +114,8 @@ std::pair<std::shared_ptr<MessageThread>, MessagePtr>
     return {thread, msg};
 }
 
-// FIXME: These are largely the same as in TwitchChannel. They should be
-// combined. However, we also want to avoid merge conflicts as much as possible.
+// Provider cache reloads duplicate much of TwitchChannel. Keep them separate
+// until a shared implementation can be qualified against both providers.
 
 void KickChannel::reloadSeventvEmotes(bool manualRefresh)
 {
@@ -379,6 +379,9 @@ void KickChannel::updateStreamData(const KickChannelInfo &info)
     if(bridgeStreamObserved_ && this->streamData_.isLive!=info.stream.isLive && ChatEventObserver::hasStructured())
         ChatEventObserver::emitStructured(*this,obschat::streamTransition("kick",this->getName(),
             info.stream.isLive,{},info.streamTitle,info.stream.startTime,QDateTime::currentMSecsSinceEpoch()));
+    if(ChatEventObserver::hasState(*this))
+        ChatEventObserver::emitState(*this,obschat::streamTransition("kick",this->getName(),
+            info.stream.isLive,{},info.streamTitle,info.stream.startTime,QDateTime::currentMSecsSinceEpoch()));
     bridgeStreamObserved_=true;
     bool changed = false;
     if (this->streamData_.isLive != info.stream.isLive)
@@ -451,6 +454,15 @@ const KickChannel::RoomModes &KickChannel::roomModes() const
 
 void KickChannel::updateRoomModes(const RoomModes &modes)
 {
+    if(ChatEventObserver::hasState(*this))
+    {
+        auto event=obschat::envelope("kick",this->getName(),"room-state",QDateTime::currentMSecsSinceEpoch());
+        QJsonObject data{{"kind","chat-settings"},{"subsOnly",modes.subscribersMode},{"emoteOnly",modes.emotesMode},
+            {"slowEnabled",modes.slowModeDuration.has_value()},{"followersOnly",modes.followersModeDuration.has_value()}};
+        if(modes.slowModeDuration)data["slow"]=static_cast<qint64>(modes.slowModeDuration->count());
+        if(modes.followersModeDuration)data["followersOnlyDuration"]=static_cast<qint64>(modes.followersModeDuration->count());
+        event["data"]=data;ChatEventObserver::emitState(*this,event);
+    }
     if (modes == this->roomModes_)
     {
         return;
@@ -616,7 +628,7 @@ void KickChannel::setUserInfo(UserInit init)
 
 size_t KickChannel::maxBurstMessages() const
 {
-    // FIXME: this isn't fully tested (maybe these are higher?)
+    // These are conservative inherited burst limits; live Kick maximums remain unverified.
     if (this->hasHighRateLimit())
     {
         return 20;
@@ -626,7 +638,7 @@ size_t KickChannel::maxBurstMessages() const
 
 std::chrono::milliseconds KickChannel::minMessageOffset() const
 {
-    // FIXME: this isn't fully tested
+    // Inherited pacing intervals; live provider limits remain unverified.
     if (this->hasHighRateLimit())
     {
         return 50ms;
@@ -643,7 +655,7 @@ bool KickChannel::checkMessageRatelimit()
     auto now = std::chrono::steady_clock::now();
     auto &timestamps = this->lastMessageTimestamps_;
 
-    // FIXME: haven't tested this fully
+    // The inherited five-second cooldown still needs live provider qualification.
     const auto cooldown = 5s;
 
     // This is mostly identical to the logic in TwitchIrcServer
@@ -697,7 +709,7 @@ QString KickChannel::prepareMessage(const QString &message) const
     const QChar *lastEnd = nullptr;
     for (QStringView word : baseMessage.tokenize(u' '))
     {
-        EmoteName emote{word.toString()};  // FIXME: get rid of this
+        EmoteName emote{word.toString()};  // Allocating conversion for the current map key type.
         auto it = globalEmotes->find(emote);
         if (it == globalEmotes->end())
         {
@@ -821,7 +833,7 @@ void KickChannel::updateSeventvData(const QString &newUserID,
 
             if (oldUserID || oldEmoteSetID)
             {
-                // FIXME: make sure no TwitchChannel is listenting to this
+                // Shared 7TV subscription ownership across Kick and Twitch still needs qualification.
                 getApp()->getTwitch()->dropSeventvChannel(
                     oldUserID.value_or(QString()),
                     oldEmoteSetID.value_or(QString()));

@@ -45,6 +45,16 @@ namespace {
 
 using namespace chatterino;
 
+QString knownSharedSourceName(TwitchChannel &channel,const QString &id)
+{
+    if(!obschat::validSharedRoomId(id))return {};
+    for(const auto &user:channel.getSharedChatSessionParticipants())
+        if(user.id==id)return user.login;
+    const auto source=getApp()->getTwitch()->getChannelOrEmptyByID(id);
+    if(source&&!source->isEmpty())return source->getName();
+    return {};
+}
+
 // Message types below are the ones that might contain special user's message on USERNOTICE
 const QSet<QString> SPECIAL_MESSAGE_TYPES{
     "sub",                 //
@@ -492,7 +502,7 @@ void IrcMessageHandler::handleRoomStateMessage(Communi::IrcMessage *message)
         twitchChannel->setRoomModes(roomModes);
     }
 
-    if(ChatEventObserver::hasStructured())
+    if(ChatEventObserver::hasStructured()||ChatEventObserver::hasState(*twitchChannel))
         ChatEventObserver::emitStructured(*twitchChannel,obschat::twitchIrcEvent(
             twitchChannel->getName(),*message,calculateMessageTime(message).toMSecsSinceEpoch()));
     twitchChannel->roomModesChanged.invoke();
@@ -552,7 +562,7 @@ void IrcMessageHandler::handleClearChatMessage(Communi::IrcMessage *message)
             }
         }
 
-        if(ChatEventObserver::hasStructured())
+        if(ChatEventObserver::hasStructured()||ChatEventObserver::hasState(*chan))
             ChatEventObserver::emitStructured(*chan,obschat::twitchIrcEvent(
                 chan->getName(),*message,time.toMSecsSinceEpoch()));
         chan->addOrReplaceTimeout(std::move(clearChat.message), time);
@@ -560,8 +570,8 @@ void IrcMessageHandler::handleClearChatMessage(Communi::IrcMessage *message)
 
     if (getSettings()->hideModerated)
     {
-        // XXX: This is expensive. We could use a layout request if the layout
-        //      would store the previous message flags.
+        // Forces all channel views to lay out again. A narrower request requires
+        // retaining the previous message flags in the layout.
         getApp()->getWindows()->forceLayoutChannelViews();
     }
 }
@@ -613,8 +623,8 @@ void IrcMessageHandler::handleClearMessageMessage(Communi::IrcMessage *message)
 
     if (getSettings()->hideModerated && !tags.has("historical"))
     {
-        // XXX: This is expensive. We could use a layout request if the layout
-        //      would store the previous message flags.
+        // Forces all channel views to lay out again. A narrower request requires
+        // retaining the previous message flags in the layout.
         getApp()->getWindows()->forceLayoutChannelViews();
     }
 }
@@ -761,12 +771,6 @@ void IrcMessageHandler::parseUserNoticeMessageInto(Communi::IrcMessage *message,
         }
     }
 
-    if (mirrored && msgType != "announcement")
-    {
-        // avoid confusing broadcasters with user payments to other channels
-        return;
-    }
-
     QString content;
     if (parameters.size() >= 2)
     {
@@ -783,11 +787,19 @@ void IrcMessageHandler::parseUserNoticeMessageInto(Communi::IrcMessage *message,
         return;
     }
 
-    // History uses a VectorMessageSink; only the actual live channel exports
-    // these provider notices, after the existing ignore and shared-chat checks.
+    // Only live, nonignored notices can reach the explicitly opted-in bridge.
     if(&sink==static_cast<MessageSink *>(channel) && ChatEventObserver::hasStructured())
+    {
+        const bool include=ChatEventObserver::allowsSharedChat(*channel);
+        const auto sourceName=include?knownSharedSourceName(*channel,tags.getOrEmpty("source-room-id")):QString{};
         ChatEventObserver::emitStructured(*channel,obschat::twitchIrcEvent(
-            channel->getName(),*message,calculateMessageTime(message).toMSecsSinceEpoch()));
+            channel->getName(),*message,calculateMessageTime(message).toMSecsSinceEpoch(),include,sourceName));
+    }
+    if (mirrored && msgType != "announcement")
+    {
+        // Preserve native suppression of foreign payment notices.
+        return;
+    }
     if (msgType == "subgift")
     {
         // subgifts are special because they include two users
@@ -813,7 +825,7 @@ void IrcMessageHandler::parseUserNoticeMessageInto(Communi::IrcMessage *message,
             {
                 .isSub = true,
                 .isSpecial =
-                    true,  // TODO: isSpecial should probably be renamed to trimUsername or something
+                    true,  // The legacy isSpecial flag controls special-message username handling.
             });
         return;
     }
@@ -828,7 +840,8 @@ void IrcMessageHandler::parseUserNoticeMessageInto(Communi::IrcMessage *message,
         return;
     }
 
-    // TODO: Why are we ONLY allowing these message types to have an additional message with their content added?
+    // Additional content messages are restricted to SPECIAL_MESSAGE_TYPES;
+    // the broader provider coverage of this allowlist remains unverified.
     if (SPECIAL_MESSAGE_TYPES.contains(msgType))
     {
         // Messages are not required, so they might be empty
@@ -1140,7 +1153,7 @@ void IrcMessageHandler::addMessage(Communi::IrcMessage *message,
     }
     else if (auto optMsgId = tags.get("msg-id"))
     {
-        // slight hack to treat bits power-ups as channel point redemptions
+        // Map bits power-up message IDs to the existing redemption display path.
         const auto msgId = *std::move(optMsgId);
         if (msgId == "animated-message" || msgId == "gigantified-emote-message")
         {
@@ -1259,6 +1272,11 @@ void IrcMessageHandler::addMessage(Communi::IrcMessage *message,
             chan->probeSharedChatSession();
         }
 
+        auto attribution=obschat::sharedChatAttribution(tags.getOrEmpty("room-id"),
+            tags.getOrEmpty("source-room-id"),tags.has("source-room-id"));
+        if(attribution.valid()&&ChatEventObserver::allowsSharedChat(*chan))
+            attribution.sourceName=knownSharedSourceName(*chan,attribution.sourceId);
+        const obschat::ScopedSharedChatAttribution context(*chan,msg.get(),std::move(attribution));
         sink.addMessage(msg, MessageContext::Original);
         chan->addRecentChatter(msg->displayName);
     }

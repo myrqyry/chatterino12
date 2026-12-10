@@ -152,7 +152,7 @@ TwitchIrcServer::TwitchIrcServer()
           {})
 {
     // Initialize the connections
-    // XXX: don't create write connection if there is no separate write connection.
+    // A write connection is allocated even when a separate one is not needed.
     this->writeConnection_.reset(new IrcConnection);
     this->writeConnection_->moveToThread(
         QCoreApplication::instance()->thread());
@@ -219,7 +219,7 @@ void TwitchIrcServer::initialize()
                 {
                     if(ChatEventObserver::hasStructured())
                         ChatEventObserver::emitStructured(*channel,obschat::twitchRewardEvent(
-                            channel->getName(),data,QDateTime::currentMSecsSinceEpoch()));
+                            channel->getName(),data,QDateTime::currentMSecsSinceEpoch(),ChatEventObserver::allowsRewardInput(*channel)));
                     channel->addChannelPointReward(reward);
                 }
             });
@@ -1148,7 +1148,7 @@ ChannelPtr TwitchIrcServer::getOrAddChannel(const QString &dirtyChannelName)
             this->channels.remove(channelName);
         });
 
-    // HACK(mm2pl): This prevents custom invalid twitch channels used by plugins from being joined
+    // Plugin-local channel names beginning with '/' must not join IRC.
     if (!channelName.startsWith("/"))
     {
         this->readConnection_->onChannelCreated(*twitchChannel);

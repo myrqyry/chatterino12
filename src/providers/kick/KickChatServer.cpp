@@ -244,10 +244,12 @@ bool KickChatServer::onAppEvent(uint64_t roomID, uint64_t channelID,
         return true;  // technically it's handled, we just don't have a channel
     }
 
-    if(ChatEventObserver::hasStructured())
+    const bool stateRelevant=event=="MessageDeletedEvent"||event=="ChatroomClearEvent"||
+        event=="UserBannedEvent"||event=="PinnedMessageCreatedEvent"||event=="PinnedMessageDeletedEvent";
+    if(ChatEventObserver::hasStructured()||(stateRelevant&&ChatEventObserver::hasState(*channel)))
         ChatEventObserver::emitStructured(*channel,obschat::kickEvent(
             channel->getName(),channel->channelID()?QString::number(channel->channelID()):QString{},
-            event,data,QDateTime::currentMSecsSinceEpoch()));
+            event,data,QDateTime::currentMSecsSinceEpoch(),event=="RewardRedeemedEvent"&&ChatEventObserver::allowsRewardInput(*channel)));
     (this->*fn)(channel.get(), data);
     return true;
 }

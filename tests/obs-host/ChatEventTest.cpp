@@ -80,6 +80,22 @@ int main(int argc,char **argv)
     CHECK(eventSub["data"].toObject()["subscriptionPhase"].toString()=="resub");
     CHECK(eventSub["data"].toObject()["months"].toInt()==4);
     CHECK(!eventSub.contains("raw") && !eventSub["data"].toObject().contains("privateToken"));
+    const auto kickReward=boost::json::parse(R"({"username":"Viewer","redemption_id":"kick-reward","reward":{"title":"Change scene","cost":100},"user_input":"PRIVATE_KICK_INPUT","secret":"DO_NOT_EXPORT"})");
+    const auto kickPrivate=kickEvent("room","42","RewardRedeemedEvent",BoostJsonObject(kickReward.as_object()),1000);
+    CHECK(kickPrivate["type"].toString()=="reward-redemption");
+    CHECK(!kickPrivate["data"].toObject().contains("userInput"));
+    CHECK(!QJsonDocument(kickPrivate).toJson().contains("PRIVATE_KICK_INPUT"));
+    CHECK(kickEvent("room","42","RewardRedeemedEvent",BoostJsonObject(kickReward.as_object()),1000,true)["data"].toObject()["userInput"]=="PRIVATE_KICK_INPUT");
+    for(const auto &badInput:QStringList{QString(241,'a'),QString("line\nbreak"),QString("tab\there"),
+        QString("word")+QChar(0x202e),QString("word")+QChar(0x2028),QString("word")+QChar(0xfffd),QString("  ")})
+    {
+        auto badKick=kickReward.as_object();badKick["user_input"]=badInput.toStdString();
+        const auto result=kickEvent("room","42","RewardRedeemedEvent",BoostJsonObject(badKick),1000,true);
+        CHECK(result["type"]=="reward-redemption"&&!result["data"].toObject().contains("userInput"));
+    }
+    CHECK(sanitizedRewardInput(QString("  hello ")+QString::fromUtf8("🌱")+"  ")==QString("hello ")+QString::fromUtf8("🌱"));
+    CHECK(sanitizedRewardInput(QString(240,'a')).size()==240);
+    CHECK(sanitizedRewardInput(QString(QChar(0xd800))).isEmpty());
     auto gifts=boost::json::parse(R"({"gifter_username":"Viewer","gifted_usernames":["A","B"]})");
     CHECK(kickEvent("room","42","GiftedSubscriptionsEvent",BoostJsonObject(gifts.as_object()),1000)["data"].toObject()["count"].toInt()==2);
     auto ban=boost::json::parse(R"({"permanent":true,"user":{"id":5,"username":"Viewer"}})");
@@ -100,6 +116,21 @@ int main(int argc,char **argv)
     CHECK(parse("@id=gift-1;msg-id=submysterygift;login=viewer;msg-param-mass-gift-count=5 :tmi.twitch.tv USERNOTICE #room")["type"].toString()=="gift-subscription");
     CHECK(parse("@id=gift-2;msg-id=subgift;login=viewer;msg-param-community-gift-id=abc :tmi.twitch.tv USERNOTICE #room").isEmpty());
     CHECK(parse("@id=mirror;msg-id=resub;room-id=5;source-room-id=6;login=viewer :tmi.twitch.tv USERNOTICE #room").isEmpty());
+    auto mirroredNotice=[](const QByteArray &line,bool include,QString sourceName={}){
+        std::unique_ptr<Communi::IrcMessage> notice(Communi::IrcMessage::fromData(line,nullptr));
+        return twitchIrcEvent("room",*notice,1000,include,sourceName);
+    };
+    const QByteArray mirror="@id=mirror;msg-id=sharedchatnotice;source-msg-id=resub;room-id=5;source-room-id=6;login=viewer;msg-param-cumulative-months=3 :tmi.twitch.tv USERNOTICE #room";
+    CHECK(mirroredNotice(mirror,false).isEmpty());
+    const auto attributed=mirroredNotice(mirror,true,"Guest");
+    CHECK(attributed["type"]=="subscription"&&attributed["channelId"]=="5");
+    CHECK(attributed["data"].toObject()["sharedChat"].toBool());
+    CHECK(attributed["data"].toObject()["sourceChannelId"]=="6");
+    CHECK(attributed["data"].toObject()["sourceChannelName"]=="guest");
+    CHECK(!mirroredNotice(mirror,true).value("data").toObject().contains("sourceChannelName"));
+    CHECK(mirroredNotice("@id=mirror;msg-id=sharedchatnotice;source-msg-id=resub;room-id=5;login=viewer :tmi.twitch.tv USERNOTICE #room",true).isEmpty());
+    CHECK(mirroredNotice("@id=mirror;msg-id=resub;room-id=5;source-room-id=invalid;login=viewer :tmi.twitch.tv USERNOTICE #room",true).isEmpty());
+    CHECK(!mirroredNotice("@id=local;msg-id=resub;room-id=5;source-room-id=5;login=viewer :tmi.twitch.tv USERNOTICE #room",false).isEmpty());
     auto timed=parse("@ban-duration=60;target-user-id=42 :tmi.twitch.tv CLEARCHAT #room :viewer");
     CHECK(timed["type"].toString()=="user-timeout");
     CHECK(timed["data"].toObject()["durationSeconds"].toInt()==60);
@@ -119,6 +150,11 @@ int main(int argc,char **argv)
     CHECK(redeemed["data"].toObject()["redemptionId"].toString()=="redemption-1");
     CHECK(!QJsonDocument(redeemed).toJson().contains("PRIVATE_INPUT_FIXTURE"));
     CHECK(!QJsonDocument(redeemed).toJson().contains("DO_NOT_EXPORT"));
+    CHECK(twitchRewardEvent("room",redemption,2000,true)["data"].toObject()["userInput"]=="PRIVATE_INPUT_FIXTURE");
+    auto invalidInput=redemption;invalidInput["user_input"]=42;
+    CHECK(!twitchRewardEvent("room",invalidInput,2000,true)["data"].toObject().contains("userInput"));
+    invalidInput["user_input"]="bad\ntext";
+    CHECK(!twitchRewardEvent("room",invalidInput,2000,true)["data"].toObject().contains("userInput"));
     auto missing=redemption;missing.remove("id");CHECK(twitchRewardEvent("room",missing,2000).isEmpty());
     auto bad=redemption;auto reward=bad["reward"].toObject();reward["cost"]=-1;bad["reward"]=reward;
     CHECK(twitchRewardEvent("room",bad,2000).isEmpty());
@@ -140,6 +176,7 @@ int main(int argc,char **argv)
     CHECK(officialEvent["channelId"].toString()=="5");
     CHECK(officialEvent["data"].toObject()["source"].toString()=="twitch-eventsub");
     CHECK(!QJsonDocument(officialEvent).toJson().contains("PRIVATE_EVENTSUB_INPUT"));
+    CHECK(twitchEventSubRewardEvent(official,2000,true)["data"].toObject()["userInput"]=="PRIVATE_EVENTSUB_INPUT");
     CHECK(!rewardSubscriptionRequest(false,"5","5","room"));
     CHECK(!rewardSubscriptionRequest(true,"5","6","room"));
     CHECK(!rewardSubscriptionRequest(true,"","5","room"));
@@ -154,6 +191,14 @@ int main(int argc,char **argv)
     CHECK(paint["shadows"].toArray()[0].toObject()["xOffset"].toInt()==1);
     CHECK(paint["shadows"].toArray()[0].toObject()["color"].toInteger()==0xff000000LL);
     CHECK(!QJsonDocument(paint).toJson().contains("PRIVATE_FIXTURE"));
+    auto hardShadow=rawPaint;
+    hardShadow["shadows"]=QJsonArray{
+        QJsonObject{{"x_offset",1},{"y_offset",2},{"radius",0},{"color",255}},
+        QJsonObject{{"x_offset",1},{"y_offset",2},{"radius",-1},{"color",255}}};
+    const auto hardShadows=normalizeNamePaint(hardShadow)["shadows"].toArray();
+    CHECK(hardShadows.size()==1);
+    CHECK(hardShadows[0].toObject()["radius"].toDouble(-1)==0);
+
     auto imagePaint=rawPaint;imagePaint["function"]="URL";imagePaint["image_url"]="https://cdn.7tv.app/paint/example.webp";
     CHECK(normalizeNamePaint(imagePaint)["imageUrl"].toString()=="https://cdn.7tv.app/paint/example.webp");
     imagePaint["image_url"]="https://evil.example/paint.png";CHECK(normalizeNamePaint(imagePaint).isEmpty());

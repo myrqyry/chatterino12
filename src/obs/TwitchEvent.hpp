@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "obs/ChatEvent.hpp"
+#include "obs/SharedChat.hpp"
 #include <IrcMessage>
 
 namespace chatterino::obschat {
-inline QJsonObject twitchIrcEvent(const QString &channel,Communi::IrcMessage &irc,qint64 now)
+inline QJsonObject twitchIrcEvent(const QString &channel,Communi::IrcMessage &irc,qint64 now,bool includeSharedChat=false,const QString &sourceName={})
 {
     const auto tags=irc.tags();
     auto tag=[&](const QString &key,qsizetype limit=128){
@@ -17,11 +18,18 @@ inline QJsonObject twitchIrcEvent(const QString &channel,Communi::IrcMessage &ir
     };
     QString type,username,userId,displayName;
     QJsonObject data{{"source","twitch-irc"}};
+    SharedChatAttribution attribution;
     auto command=irc.command();
     if(command=="USERNOTICE"){
-        const auto notice=tag("msg-id");
-        const auto room=tag("room-id"),source=tag("source-room-id");
-        if(notice=="sharedchatnotice"||(!source.isEmpty()&&!room.isEmpty()&&source!=room))return {};
+        auto notice=tag("msg-id");
+        const bool wrapper=notice=="sharedchatnotice";
+        attribution=sharedChatAttribution(tag("room-id"),tag("source-room-id"),tags.has("source-room-id"),wrapper);
+        if(attribution.mirrored)
+        {
+            if(!includeSharedChat||!attribution.valid())return {};
+            attribution.sourceName=sourceName;
+            if(wrapper)notice=tag("source-msg-id");
+        }
         if(tag("id").isEmpty())return {};
         username=tag("login",100);userId=tag("user-id");displayName=tag("display-name",100);
         data["kind"]="chat-notification";data["noticeType"]=notice;
@@ -81,7 +89,7 @@ inline QJsonObject twitchIrcEvent(const QString &channel,Communi::IrcMessage &ir
         if(!displayName.isEmpty())user["displayName"]=displayName;
         out["user"]=user;
     }
-    out["data"]=data;return out;
+    out["data"]=data;if(attribution.mirrored)attribution.attach(out);return out;
 }
 inline QJsonObject streamTransition(const QString &platform,const QString &channel,bool live,
                                     const QString &streamId,const QString &title,

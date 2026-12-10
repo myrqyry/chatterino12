@@ -58,6 +58,8 @@ static bool until(auto condition)
 struct Capture {
     QList<QJsonObject> events;
     QList<QString> results;
+    QList<QString> resultIds;
+    QList<bool> resultAccepted;
 };
 static void captureEvent(void *ctx,calldata_t *cd)
 {
@@ -68,6 +70,8 @@ static void captureResult(void *ctx,calldata_t *cd)
 {
     auto *c=static_cast<Capture *>(ctx);
     c->results.append(QString::fromUtf8(calldata_string(cd,"reason")));
+    c->resultIds.append(QString::fromUtf8(calldata_string(cd,"request_id")));
+    c->resultAccepted.append(calldata_bool(cd,"accepted"));
 }
 int main(int argc,char **argv)
 {
@@ -353,6 +357,7 @@ int main(int argc,char **argv)
     auto *handler=signal_handler_create();CHECK(handler);
     CHECK(registerSignals(handler));
     Capture captured;
+    QByteArray revokedNamedPath,survivingNamedPath;
     signal_handler_connect(handler,EventSignal,captureEvent,&captured);
     signal_handler_connect(handler,ResultSignal,captureResult,&captured);
     {
@@ -369,6 +374,41 @@ int main(int argc,char **argv)
             CHECK(dialog);
             auto *channels=dialog->findChild<QLineEdit *>("bridgeSharedChannels");
             CHECK(channels && channels->text().contains("twitch:room"));
+            auto *reconnectRooms=dialog->findChild<QLineEdit *>("bridgeReconnectChannels");
+            auto *clearRooms=dialog->findChild<QLineEdit *>("bridgeClearChannels");
+            auto *sendRooms=dialog->findChild<QLineEdit *>("bridgeSendChannels");
+            CHECK(reconnectRooms&&clearRooms&&sendRooms);
+            CHECK(reconnectRooms->text()=="kick:room, twitch:room");
+            CHECK(clearRooms->text()=="kick:room, twitch:room");
+            CHECK(sendRooms->text().isEmpty());
+            auto *bots=dialog->findChild<QLineEdit *>("bridgeExcludedBots");
+            auto *prefixes=dialog->findChild<QLineEdit *>("bridgeExcludedPrefixes");
+            CHECK(bots&&prefixes&&bots->text().isEmpty()&&prefixes->text().isEmpty());
+            auto *rewardInput=dialog->findChild<QCheckBox *>("bridgeRewardInput");
+            CHECK(rewardInput&&!rewardInput->isChecked());
+            auto *sharedChat=dialog->findChild<QLineEdit *>("bridgeSharedChatChannels");
+            CHECK(sharedChat&&sharedChat->text().isEmpty());
+            auto *holdback=dialog->findChild<QSpinBox *>("bridgeHoldbackSeconds");
+            CHECK(holdback && holdback->minimum()==0 && holdback->maximum()==10 && holdback->value()==0);
+            auto *scopedCopy=dialog->findChild<QPushButton *>("bridgeCopyScopedEditor");
+            CHECK(scopedCopy&&scopedCopy->isEnabled());
+            bool acceptedGrantDialog=false;
+            QTimer::singleShot(0,dialog,[&]{
+                if(auto *input=qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+                {
+                    input->setTextValue("twitch:room, kick:room");
+                    acceptedGrantDialog=true;input->accept();
+                }
+            });
+            scopedCopy->click();
+            CHECK(acceptedGrantDialog);
+            const auto copied=QUrl(QGuiApplication::clipboard()->text());
+            CHECK(copied.host()=="myrqyry.github.io"&&copied.path()=="/overlay-kit/");
+            const QUrl scopedLink(QUrlQuery(copied.fragment(QUrl::FullyEncoded)).queryItemValue("chatterino",QUrl::FullyDecoded));
+            CHECK(scopedLink.host()=="127.0.0.1"&&scopedLink.port()==port);
+            const QUrlQuery grantQuery(scopedLink);
+            CHECK(grantQuery.queryItemValue("channels",QUrl::FullyDecoded)=="kick:room,twitch:room");
+            CHECK(grantQuery.queryItemValue("token").size()==64&&grantQuery.queryItemValue("token")!=QString::fromLatin1(token));
             auto click=[&](const QString &label){
                 for(auto *button:dialog->findChildren<QPushButton *>())if(button->text()==label){button->click();return true;}
                 return false;
@@ -420,6 +460,47 @@ int main(int argc,char **argv)
             SettingsDialog::showDialog(&window);
             std::cout<<"Contextual sharing draft and account navigation passed"<<std::endl;
             fixtureSplit->setChannel(IndirectChannel(Channel::getEmpty()));
+            auto *manage=dialog->findChild<QPushButton *>("bridgeManageNamedGrants");
+            CHECK(manage&&manage->isEnabled());
+            bool managerWorked=false;
+            QTimer::singleShot(0,dialog,[&]{
+                auto *manager=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if(!manager||manager->objectName()!="bridgeNamedGrantDialog")return;
+                auto run=[&]()->bool{
+                    auto *name=manager->findChild<QLineEdit *>("bridgeNamedGrantName");
+                    auto *scope=manager->findChild<QLineEdit *>("bridgeNamedGrantScope");
+                    auto *list=manager->findChild<QComboBox *>("bridgeNamedGrantList");
+                    auto *create=manager->findChild<QPushButton *>("bridgeNamedGrantCreate");
+                    auto *copy=manager->findChild<QPushButton *>("bridgeNamedGrantCopy");
+                    auto *revoke=manager->findChild<QPushButton *>("bridgeNamedGrantRevoke");
+                    if(!name||!scope||!list||!create||!copy||!revoke)return false;
+                    auto copiedTarget=[]{
+                        const QUrl link(QGuiApplication::clipboard()->text());
+                        const QUrl endpoint(QUrlQuery(link.fragment(QUrl::FullyEncoded)).queryItemValue("chatterino",QUrl::FullyDecoded));
+                        return endpoint.path(QUrl::FullyEncoded).toUtf8()+"?"+endpoint.query(QUrl::FullyEncoded).toUtf8();
+                    };
+                    name->setText("Overlay A");scope->setText("twitch:room");create->click();
+                    if(list->count()!=1)return false;
+                    copy->click();revokedNamedPath=copiedTarget();
+                    name->setText("Overlay B");scope->setText("twitch:room");create->click();
+                    if(list->count()!=2)return false;
+                    copy->click();survivingNamedPath=copiedTarget();
+                    if(revokedNamedPath==survivingNamedPath||!survivingNamedPath.startsWith("/events?token="))return false;
+                    list->setCurrentIndex(0);
+                    QTimer::singleShot(0,manager,[&]{
+                        if(auto *confirm=qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                            confirm->button(QMessageBox::Yes)->click();
+                    });
+                    revoke->click();
+                    return list->count()==1&&list->currentText().startsWith("Overlay B");
+                };
+                managerWorked=run();manager->reject();
+            });
+            manage->click();
+            CHECK(managerWorked);
+            const auto grants=readConfig()["namedGrants"].toArray();
+            CHECK(grants.size()==1&&grants[0].toObject()["name"]=="Overlay B");
+            CHECK(!grants[0].toObject().contains("token"));
             channels->setText("twitch:invalid space");
             CHECK(click("Ok"));CHECK(dialog->isVisible());
             CHECK(readConfig()["channels"].toArray().contains("twitch:room"));
@@ -434,12 +515,50 @@ int main(int argc,char **argv)
             SettingsDialog::showDialog(&window);
             CHECK(channels->text().contains("twitch:room"));
             channels->setText("twitch:room,kick:room,twitch:extra");
+            holdback->setValue(3);
+            bots->setText("NIGHTBOT, kick:Helper, nightbot");
+            prefixes->setText("! , ?cmd");
+            rewardInput->setChecked(true);
+            sharedChat->setText("twitch:extra");
             CHECK(click("Ok"));CHECK(!dialog->isVisible());
             CHECK(readConfig()["channels"].toArray().contains("twitch:extra"));
+            CHECK(readConfig()["holdbackSeconds"].toInt()==3);
+            CHECK(readConfig()["excludedBots"].toArray()==QJsonArray({"kick:helper","nightbot"}));
+            CHECK(readConfig()["excludedPrefixes"].toArray()==QJsonArray({"!","?cmd"}));
+            CHECK(readConfig()["rewardInput"].toBool());
+            CHECK(readConfig()["sharedChatChannels"].toArray()==QJsonArray({"twitch:extra"}));
+            const auto migrated=readConfig()["actionPermissions"].toObject();
+            CHECK(migrated["reconnect"].toArray()==QJsonArray({"kick:room","twitch:room"}));
+            CHECK(migrated["clear-overlay"].toArray()==QJsonArray({"kick:room","twitch:room"}));
+            CHECK(migrated["send-message"].toArray().isEmpty());
+            SettingsDialog::showDialog(&window);
+            CHECK(holdback->value()==3);
+            CHECK(rewardInput->isChecked());rewardInput->setChecked(false);
+            CHECK(sharedChat->text()=="twitch:extra");
+            sharedChat->setText("kick:room");
+            CHECK(click("Ok"));CHECK(dialog->isVisible());
+            sharedChat->setText("twitch:extra");
+            CHECK(bots->text()=="kick:helper, nightbot"&&prefixes->text()=="!, ?cmd");
+            prefixes->setText("bad prefix");
+            CHECK(click("Ok"));CHECK(dialog->isVisible());
+            CHECK(readConfig()["excludedPrefixes"].toArray()==QJsonArray({"!","?cmd"}));
+            bots->clear();prefixes->clear();
+            // Invalid unshared entries fail validation and leave saved policy alone.
+            sendRooms->setText("twitch:not_shared");
+            CHECK(click("Ok"));CHECK(dialog->isVisible());
+            CHECK(readConfig()["actionPermissions"].toObject()["send-message"].toArray().isEmpty());
+            sendRooms->clear();
+            clearRooms->setText("twitch:room,twitch:extra");
+            CHECK(click("Ok"));CHECK(!dialog->isVisible());
+            CHECK(readConfig()["actionPermissions"].toObject()["clear-overlay"].toArray().contains("twitch:extra"));
             SettingsDialog::showDialog(&window);
             channels->setText("twitch:room,kick:room,youtube:AbcdEF12_34,tiktok:room.name");
+            holdback->setValue(0);
             CHECK(click("Ok"));
             CHECK(!readConfig()["channels"].toArray().contains("twitch:extra"));
+            CHECK(!readConfig()["rewardInput"].toBool());
+            CHECK(readConfig()["sharedChatChannels"].toArray().isEmpty());
+            CHECK(readConfig()["actionPermissions"].toObject()["clear-overlay"].toArray()==QJsonArray({"twitch:room"}));
         }
 
         auto paint=QJsonDocument::fromJson(R"({"id":"fixture-paint","name":"Fixture","function":"LINEAR_GRADIENT","angle":90,"stops":[{"at":0,"color":-16776961},{"at":1,"color":65535}]})").object();
@@ -525,7 +644,7 @@ int main(int argc,char **argv)
         QByteArray wire;
         browser.connectToHost(QHostAddress::LocalHost,port);
         CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
-        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: localhost\r\nOrigin: http://127.0.0.1:5219\r\n\r\n");
+        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: localhost:"+QByteArray::number(port)+"\r\nOrigin: http://127.0.0.1:5219\r\n\r\n");
         CHECK(until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");}));
         auto channel=std::make_shared<Channel>("room",Channel::Type::Twitch);
         auto other=std::make_shared<Channel>("other",Channel::Type::Twitch);
@@ -657,6 +776,7 @@ int main(int argc,char **argv)
         while(settle.elapsed()<1800){QCoreApplication::processEvents();QThread::msleep(5);}
         CHECK(captured.events.size()==14);
         paints->clearPaintFromUsers("fixture-paint",lateUsers);
+        {
         // Exercise the actual public channel admission path, with no provider
         // network connection. Same IDs in different platforms must not collide.
         auto yt=std::make_shared<PublicLiveChannel>("AbcdEF12_34",Channel::Type::YouTube);
@@ -711,8 +831,847 @@ int main(int argc,char **argv)
         const auto fragments=captured.events.back()["message"].toObject()["fragments"].toArray();
         CHECK(fragments.size()==3&&fragments[1].toObject()["emote"].toObject()["provider"].toString()=="youtube");
         std::cout<<"Public native provider scoped chat and moderation bridge passed"<<std::endl;
+        }
+        // Saturate the same GUI-turn queue using the real Channel observer.
+        captured.events.clear();
+        for(int i=0;i<256;++i)
+            channel->addMessage(make(QString("burst-%1").arg(i)),MessageContext::Original);
+        auto burstReward=rewardEvent;burstReward["id"]="burst-reward";
+        ChatEventObserver::emitStructured(*channel,burstReward);
+        ChatEventObserver::emitStructured(*channel,burstReward);
+        channel->disableMessage("burst-10");
+        channel->addMessage(make("burst-overflow"),MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=256;}));
+        CHECK(captured.events.size()==256);
+        CHECK(captured.events.front()["id"].toString()=="burst-2");
+        CHECK(captured.events[253]["id"].toString()=="burst-255");
+        CHECK(captured.events[254]["id"].toString()=="burst-reward");
+        CHECK(captured.events[255]["type"].toString()=="message-delete");
+        CHECK(captured.events[255]["data"].toObject()["messageId"].toString()=="burst-10");
+        CHECK(captured.events[255]["bridgeDropped"].toInteger()==3);
+        for(qsizetype i=1;i<captured.events.size();++i)
+            CHECK(captured.events[i]["bridgeSequence"].toInteger()==captured.events[i-1]["bridgeSequence"].toInteger()+1);
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("burst-reward")&&wire.contains("\"messageId\":\"burst-10\"");}));
+        // A moderation event can evict an alert if no ordinary chat remains.
+        captured.events.clear();
+        for(int i=0;i<256;++i){
+            auto alert=rewardEvent;alert["id"]=QString("protected-%1").arg(i);
+            ChatEventObserver::emitStructured(*channel,alert);
+        }
+        ChatEventObserver::emitStructured(*channel,controlEvent("twitch","room","clear",{}));
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=256;}));
+        CHECK(captured.events.size()==256);
+        CHECK(captured.events.front()["id"].toString()=="protected-1");
+        CHECK(captured.events.back()["data"].toObject()["kind"].toString()=="chat-clear");
+        CHECK(captured.events.back()["bridgeDropped"].toInteger()==4);
+        // Flood the action seam from a non-GUI caller while the GUI is not
+        // pumping. Every rejected request must receive its original ID.
+        captured.results.clear();captured.resultIds.clear();captured.resultAccepted.clear();
+        auto actionBurst=[&](int count){
+          std::thread worker([&]{
+            for(int i=0;i<count;++i){
+                const auto id=QString("overflow-%1").arg(i).toUtf8();
+                calldata_t cd;calldata_init(&cd);
+                calldata_set_string(&cd,"request_id",id.constData());
+                calldata_set_string(&cd,"action","send-message");
+                calldata_set_string(&cd,"platform","twitch");
+                calldata_set_string(&cd,"channel","other");
+                calldata_set_string(&cd,"text","not sent");
+                signal_handler_signal(handler,ActionSignal,&cd);
+                calldata_free(&cd);
+            }
+          });worker.join();
+        };
+        actionBurst(40);
+        CHECK(until([&]{return captured.results.size()==40;}));
+        CHECK(captured.resultIds.size()==40);
+        for(int i=0;i<40;++i){
+            const auto id=QString("overflow-%1").arg(i);
+            CHECK(captured.resultIds.count(id)==1);
+            const auto index=captured.resultIds.indexOf(id);
+            CHECK(!captured.resultAccepted[index]);
+            CHECK(captured.results[index]==(i<32?"action or channel not enabled":"action queue full"));
+        }
+        // The separate rejection backlog also has an explicit bound. Once
+        // drained, another request is handled normally again.
+        captured.results.clear();captured.resultIds.clear();captured.resultAccepted.clear();
+        actionBurst(300);
+        CHECK(until([&]{return captured.results.size()==288;}));
+        CHECK(captured.results.count("action queue full")==256);
+        CHECK(captured.resultIds.contains("overflow-287"));
+        CHECK(!captured.resultIds.contains("overflow-288"));
+        captured.results.clear();captured.resultIds.clear();captured.resultAccepted.clear();
+        actionBurst(1);
+        CHECK(until([&]{return captured.results.size()==1;}));
+        CHECK(captured.results.front()=="action or channel not enabled");
+        // A rendered resub body can arrive in the next Qt event-loop turn.
+        captured.events.clear();
+        auto lateNotice=normalized;lateNotice["id"]="resub-next-turn";
+        ChatEventObserver::emitStructured(*channel,lateNotice);
+        QTimer::singleShot(0,&host,[&]{
+            channel->addMessage(make("resub-next-turn",MessageFlag::Subscription),MessageContext::Original);
+        });
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        CHECK(captured.events.front()["id"].toString()=="resub-next-turn");
+        CHECK(captured.events.front()["data"].toObject()["months"].toInt()==12);
+        CHECK(captured.events.front()["message"].toObject()["text"].toString()=="hello");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("resub-next-turn");}));
+        // A bodyless notice must still be delivered once after the grace
+        // window. A moderation event must terminate that wait.
+        captured.events.clear();
+        auto bareNotice=normalized;bareNotice["id"]="resub-no-body";
+        ChatEventObserver::emitStructured(*channel,bareNotice);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        CHECK(!captured.events.front().contains("message"));
+        captured.events.clear();
+        auto clearedNotice=normalized;clearedNotice["id"]="resub-cleared";
+        ChatEventObserver::emitStructured(*channel,clearedNotice);
+        ChatEventObserver::emitStructured(*channel,controlEvent("twitch","room","delete","resub-cleared"));
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==2;}));
+        CHECK(captured.events[0]["id"].toString()=="resub-cleared");
+        CHECK(captured.events[1]["type"].toString()=="message-delete");
+        channel->addMessage(make("resub-cleared",MessageFlag::Subscription),MessageContext::Original);
+        QCoreApplication::processEvents();
+        CHECK(captured.events.size()==2);
+        captured.events.clear();
+        auto blockedNotice=normalized;blockedNotice["id"]="resub-blocked-in-batch";
+        ChatEventObserver::emitStructured(*channel,blockedNotice);
+        ChatEventObserver::emitStructured(*channel,controlEvent("twitch","room","delete","resub-blocked-in-batch"));
+        channel->addMessage(make("resub-blocked-in-batch",MessageFlag::Subscription),MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==2;}));
+        CHECK(!captured.events[0].contains("message"));
+        CHECK(captured.events[1]["type"].toString()=="message-delete");
+        captured.events.clear();
+        auto pendingClear=normalized;pendingClear["id"]="resub-before-overlay-clear";
+        ChatEventObserver::emitStructured(*channel,pendingClear);
+        calldata_t delayedClear;calldata_init(&delayedClear);
+        calldata_set_string(&delayedClear,"request_id","delayed-clear");
+        calldata_set_string(&delayedClear,"action","clear-overlay");
+        calldata_set_string(&delayedClear,"platform","twitch");
+        calldata_set_string(&delayedClear,"channel","room");
+        calldata_set_string(&delayedClear,"text","");
+        signal_handler_signal(handler,ActionSignal,&delayedClear);
+        calldata_free(&delayedClear);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==2;}));
+        CHECK(captured.events[0]["id"].toString()=="resub-before-overlay-clear");
+        CHECK(captured.events[1]["data"].toObject()["kind"].toString()=="overlay-clear");
+        channel->addMessage(make("resub-before-overlay-clear",MessageFlag::Subscription),MessageContext::Original);
+        QCoreApplication::processEvents();
+        CHECK(captured.events.size()==2);
+        // Large but valid artwork-heavy chat must not silently disappear.
+        captured.events.clear();
+        auto heavy=make("heavy-artwork");
+        auto repeated=std::make_shared<Emote>();
+        repeated->id={"heavy"};repeated->name={"Heavy"};
+        repeated->images=ImageSet(Url{"https://cdn.7tv.app/emote/"+QString(200,'a')+"/1x.webp"});
+        heavy->messageText=QString("Heavy ").repeated(120).trimmed();
+        for(int i=0;i<120;++i)
+            heavy->elements.push_back(std::make_unique<EmoteElement>(repeated,MessageElementFlag::Emote));
+        CHECK(QJsonDocument(messageEvent("twitch","room",*heavy,{})).toJson(QJsonDocument::Compact).size()>65536);
+        channel->addMessage(heavy,MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        CHECK(captured.events.front()["id"].toString()=="heavy-artwork");
+        CHECK(captured.events.front()["message"].toObject()["text"].toString()==heavy->messageText);
+        CHECK(captured.events.front()["bridgePayloadDegraded"].toString()=="artwork");
+        auto compactFragments=captured.events.front()["message"].toObject()["fragments"].toArray();
+        CHECK(compactFragments[0].toObject()["emote"].toObject()["url"].toString().startsWith("https://cdn.7tv.app/"));
+        CHECK(!compactFragments[0].toObject()["emote"].toObject().contains("altUrls"));
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("heavy-artwork");}));
+        QJsonArray payloadFixtures{captured.events.front()};
+        // If even primary artwork is too large, retain the exact chat text
+        // and original identity rather than truncating or dropping the row.
+        captured.events.clear();
+        auto extreme=make("heavy-text-fallback");
+        extreme->messageText=QString("Heavy ").repeated(300).trimmed();
+        for(int i=0;i<300;++i)
+            extreme->elements.push_back(std::make_unique<EmoteElement>(repeated,MessageElementFlag::Emote));
+        channel->addMessage(extreme,MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        const auto textFallback=captured.events.front();
+        CHECK(textFallback["id"].toString()=="heavy-text-fallback");
+        CHECK(textFallback["bridgePayloadDegraded"].toString()=="text");
+        CHECK(textFallback["bridgeDropped"].toInteger()==4);
+        const auto textMessage=textFallback["message"].toObject();
+        CHECK(textMessage["text"].toString()==extreme->messageText);
+        CHECK(textMessage["user"].toObject()["username"].toString()=="viewer");
+        const auto textFragments=textMessage["fragments"].toArray();
+        CHECK(textFragments.size()==1);
+        CHECK(textFragments[0].toObject()["type"].toString()=="text");
+        CHECK(textFragments[0].toObject()["text"].toString()==extreme->messageText);
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("heavy-text-fallback");}));
+        payloadFixtures.append(textFallback);
+        // Optional capture of the real published events for decoder qualification.
+        if(const auto fixturePath=qEnvironmentVariable("C7_PAYLOAD_FIXTURE_PATH");!fixturePath.isEmpty())
+        {
+            QFile fixtureFile(fixturePath);
+            CHECK(fixtureFile.open(QIODevice::WriteOnly));
+            const auto json=QJsonDocument(payloadFixtures).toJson(QJsonDocument::Compact);
+            CHECK(fixtureFile.write(json)==json.size());
+        }
+        // A payload beyond even the text-only representation is counted.
+        captured.events.clear();
+        auto impossible=rewardEvent;impossible["id"]="oversize-drop";
+        auto oversizedData=impossible["data"].toObject();
+        oversizedData["fixture"]=QString(70000,'x');impossible["data"]=oversizedData;
+        ChatEventObserver::emitStructured(*channel,impossible);
+        channel->addMessage(make("after-oversize"),MessageContext::Original);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        CHECK(captured.events.front()["id"].toString()=="after-oversize");
+        CHECK(captured.events.front()["bridgeDropped"].toInteger()==5);
+        CHECK(captured.events.front()["bridgeOversizedDropped"].toInteger()==1);
+        CHECK(!wire.contains("oversize-drop"));
+        // Native signals remain active with no connected SSE client.
+        browser.disconnectFromHost();
+        CHECK(until([&]{return browser.state()==QAbstractSocket::UnconnectedState;}));
+        QCoreApplication::processEvents();
+        captured.events.clear();
+        channel->addMessage(make("native-only"),MessageContext::Original);
+        CHECK(until([&]{return captured.events.size()==1;}));
+        CHECK(captured.events.front()["id"].toString()=="native-only");
         channel.reset();other.reset();whispers.reset();
         }
+    }
+    if(argc==1)
+    {
+        QFile idleConfig(config.filePath("idle-bridge.json"));
+        CHECK(idleConfig.open(QIODevice::WriteOnly));
+        idleConfig.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room"}},
+            {"signals",false},{"stream",true},{"discovery",true},{"catalog",true},
+            {"port",port},{"token",QString::fromLatin1(token)}}).toJson());
+        idleConfig.close();
+        ChatBridge idleBridge(config.filePath("idle-bridge.json"),handler);
+        CHECK(!ChatEventObserver::hasStructured());
+        auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto add=[](Channel &channel,const QString &id){
+            auto m=std::make_shared<Message>();
+            m->id=id;m->loginName="viewer";m->messageText="idle fixture";
+            m->timestamp=QDateTime::currentDateTime();
+            channel.addMessage(m,MessageContext::Original);
+        };
+        const auto before=captured.events.size();
+        add(*twitch,"idle-id");
+        QCoreApplication::processEvents();
+        QTcpSocket client;QByteArray received;
+        auto connectScope=[&](const QByteArray &scope){
+            received.clear();
+            client.connectToHost(QHostAddress::LocalHost,port);
+            if(!until([&]{return client.state()==QAbstractSocket::ConnectedState;}))return false;
+            client.write("GET /events?token="+token+"&channel="+scope+
+                " HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+
+                "\r\nOrigin: http://localhost:5219\r\n\r\n");
+            return until([&]{received+=client.readAll();return received.contains("text/event-stream");});
+        };
+        CHECK(connectScope("twitch%3Aroom"));
+        CHECK(ChatEventObserver::hasStructured());
+        add(*twitch,"idle-id");
+        add(*kick,"unobserved-id");
+        CHECK(until([&]{received+=client.readAll();return received.contains("idle-id");}));
+        CHECK(!received.contains("unobserved-id"));
+        CHECK(received.contains("\"bridgeSequence\":1"));
+        client.disconnectFromHost();
+        CHECK(until([&]{return client.state()==QAbstractSocket::UnconnectedState;}));
+        CHECK(until([&]{return !ChatEventObserver::hasStructured();}));
+        CHECK(connectScope("kick%3Aroom"));
+        add(*kick,"unobserved-id");
+        CHECK(until([&]{received+=client.readAll();return received.contains("unobserved-id");}));
+        CHECK(received.contains("\"bridgeSequence\":2"));
+        CHECK(captured.events.size()==before);
+        client.disconnectFromHost();
+        CHECK(until([&]{return client.state()==QAbstractSocket::UnconnectedState;}));
+        CHECK(until([&]{return !ChatEventObserver::hasStructured();}));
+    }
+    if(argc==1)
+    {
+        QFile holdConfig(config.filePath("holdback-bridge.json"));
+        CHECK(holdConfig.open(QIODevice::WriteOnly));
+        holdConfig.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room"}},
+            {"signals",true},{"stream",true},{"actions",true},{"holdbackSeconds",1},
+            {"port",port},{"token",QString::fromLatin1(token)}}).toJson());
+        holdConfig.close();
+        ChatBridge bridge(config.filePath("holdback-bridge.json"),handler);
+        auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto add=[](Channel &channel,QString id,QString name){
+            auto m=std::make_shared<Message>();
+            m->id=id;m->loginName=name;m->userID=name=="moderated"?"42":"43";
+            m->messageText=id;m->timestamp=QDateTime::currentDateTime();
+            channel.addMessage(m,MessageContext::Original);
+        };
+        QTcpSocket browser;QByteArray wire;
+        browser.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
+        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: 127.0.0.1:"+
+            QByteArray::number(port)+"\r\n\r\n");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");}));
+        captured.events.clear();
+        QElapsedTimer delay;delay.start();
+        add(*twitch,"hold-delete","moderated");
+        add(*twitch,"hold-ban","moderated");
+        add(*kick,"hold-ban","moderated");
+        add(*twitch,"hold-safe","safe");
+        CHECK(twitch->findMessageByID(QStringLiteral("hold-safe")));
+        // Allow the normal batch to drain, but not the holdback.
+        QCoreApplication::processEvents();
+        CHECK(captured.events.isEmpty());
+        twitch->disableMessage("hold-delete");
+        auto ban=controlEvent("twitch","room","timeout","moderated");
+        ChatEventObserver::emitStructured(*twitch,ban);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=2;}));
+        CHECK(captured.events.size()==2);
+        CHECK(captured.events[0]["type"].toString()=="message-delete");
+        CHECK(captured.events[1]["type"].toString()=="user-timeout");
+        CHECK(delay.elapsed()<1000);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=4;}));
+        CHECK(delay.elapsed()>=1000);
+        CHECK(captured.events.size()==4);
+        CHECK(captured.events[2]["platform"].toString()=="kick");
+        CHECK(captured.events[2]["id"].toString()=="hold-ban");
+        CHECK(captured.events[3]["id"].toString()=="hold-safe");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("hold-safe");}));
+        CHECK(!wire.contains("\"text\":\"hold-delete\""));
+        // Clear-overlay cancels held rows without changing Chatterino history.
+        captured.events.clear();
+        add(*twitch,"hold-cleared","safe");
+        QCoreApplication::processEvents();
+        calldata_t clear;calldata_init(&clear);
+        calldata_set_string(&clear,"request_id","hold-clear");
+        calldata_set_string(&clear,"action","clear-overlay");
+        calldata_set_string(&clear,"platform","twitch");
+        calldata_set_string(&clear,"channel","room");
+        calldata_set_string(&clear,"text","");
+        signal_handler_signal(handler,ActionSignal,&clear);
+        calldata_free(&clear);
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        CHECK(captured.events.front()["data"].toObject()["kind"].toString()=="overlay-clear");
+        CHECK(twitch->findMessageByID(QStringLiteral("hold-cleared")));
+        QElapsedTimer settle;settle.start();
+        while(settle.elapsed()<1150){QCoreApplication::processEvents();wire+=browser.readAll();QThread::msleep(5);}
+        CHECK(captured.events.size()==1);
+        CHECK(!wire.contains("hold-cleared"));
+        // Same-turn deletion and channel clear remove queued rows too.
+        captured.events.clear();
+        add(*twitch,"hold-same-turn","safe");
+        twitch->disableMessage("hold-same-turn");
+        add(*twitch,"hold-clear-room","safe");
+        ChatEventObserver::emitStructured(*twitch,controlEvent("twitch","room","clear",{}));
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==2;}));
+        CHECK(captured.events[0]["type"].toString()=="message-delete");
+        CHECK(captured.events[1]["data"].toObject()["kind"].toString()=="chat-clear");
+        settle.restart();
+        while(settle.elapsed()<1100){QCoreApplication::processEvents();wire+=browser.readAll();QThread::msleep(5);}
+        CHECK(captured.events.size()==2);
+        CHECK(!wire.contains("\"text\":\"hold-same-turn\""));
+        CHECK(!wire.contains("hold-clear-room"));
+        // Fill the holdback independently of the short admission queue.
+        captured.events.clear();
+        for(int batch=0;batch<4;++batch)
+        {
+            for(int i=0;i<65;++i)add(*twitch,QString("held-burst-%1").arg(batch*65+i),"safe");
+            QCoreApplication::processEvents();
+        }
+        CHECK(captured.events.isEmpty());
+        ChatEventObserver::emitStructured(*twitch,controlEvent("twitch","room","clear",{}));
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==1;}));
+        CHECK(captured.events.front()["bridgeDropped"].toInteger()==4);
+        CHECK(captured.events.front()["data"].toObject()["kind"].toString()=="chat-clear");
+        settle.restart();
+        while(settle.elapsed()<1100){QCoreApplication::processEvents();wire+=browser.readAll();QThread::msleep(5);}
+        CHECK(captured.events.size()==1);
+        CHECK(!wire.contains("held-burst-"));
+    }
+    if(argc==1)
+    {
+        QFile replayConfig(config.filePath("replay-bridge.json"));
+        CHECK(replayConfig.open(QIODevice::WriteOnly));
+        replayConfig.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room"}},
+            {"signals",false},{"stream",true},{"replay",true},
+            {"port",port},{"token",QString::fromLatin1(token)}}).toJson());
+        replayConfig.close();
+        ChatBridge bridge(config.filePath("replay-bridge.json"),handler);
+        auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto add=[](Channel &channel,QString id,QString name){
+            auto m=std::make_shared<Message>();m->id=id;m->loginName=name;m->messageText=id;
+            m->timestamp=QDateTime::currentDateTime();
+            channel.addMessage(m,MessageContext::Original);
+        };
+        QTcpSocket socket;QByteArray wire;
+        auto connectReplay=[&](QByteArray last={}){
+            wire.clear();socket.connectToHost(QHostAddress::LocalHost,port);
+            if(!until([&]{return socket.state()==QAbstractSocket::ConnectedState;}))return false;
+            socket.write("GET /events?token="+token+"&channel=twitch%3Aroom HTTP/1.1\r\nHost: 127.0.0.1:"+
+                QByteArray::number(port)+"\r\n"+(last.isEmpty()?QByteArray():"Last-Event-ID: "+last+"\r\n")+"\r\n");
+            return until([&]{wire+=socket.readAll();return wire.contains("text/event-stream");});
+        };
+        CHECK(connectReplay());
+        add(*twitch,"replay-anchor","safe");
+        CHECK(until([&]{wire+=socket.readAll();return wire.contains("replay-anchor");}));
+        const auto start=wire.indexOf("id: ");
+        CHECK(start>=0);
+        const auto cursor=wire.mid(start+4,wire.indexOf('\n',start)-start-4);
+        socket.disconnectFromHost();
+        CHECK(until([&]{return socket.state()==QAbstractSocket::UnconnectedState;}));
+        QCoreApplication::processEvents();
+        CHECK(ChatEventObserver::hasStructured());
+        add(*twitch,"replay-deleted","safe");
+        add(*twitch,"replay-banned","banned");
+        add(*kick,"replay-foreign","safe");
+        add(*twitch,"replay-kept","safe");
+        QCoreApplication::processEvents();
+        twitch->disableMessage("replay-deleted");
+        ChatEventObserver::emitStructured(*twitch,controlEvent("twitch","room","timeout","BANNED"));
+        QCoreApplication::processEvents();
+        CHECK(connectReplay(cursor));
+        CHECK(until([&]{wire+=socket.readAll();return wire.contains("user-timeout");}));
+        CHECK(wire.contains("replay-kept"));
+        CHECK(wire.contains("event: bridge-replay"));
+        CHECK(wire.contains("message-delete"));
+        CHECK(!wire.contains("\"text\":\"replay-deleted\""));
+        CHECK(!wire.contains("replay-banned"));
+        CHECK(!wire.contains("replay-foreign"));
+        CHECK(!wire.contains("replay-anchor"));
+    }
+    if(argc==1)
+    {
+        QFile stateConfig(config.filePath("state-bridge.json"));
+        CHECK(stateConfig.open(QIODevice::WriteOnly));
+        stateConfig.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room"}},
+            {"signals",false},{"stream",true},{"port",port},{"token",QString::fromLatin1(token)}}).toJson());
+        stateConfig.close();
+        ChatBridge bridge(config.filePath("state-bridge.json"),handler);
+        auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto privateRoom=std::make_shared<Channel>("private",Channel::Type::Twitch);
+        CHECK(!ChatEventObserver::hasStructured());
+        CHECK(ChatEventObserver::hasState(*twitch));
+        CHECK(!ChatEventObserver::hasState(*privateRoom));
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        auto room=envelope("twitch","room","room-state",now);
+        room["data"]=QJsonObject{{"kind","chat-settings"},{"slow",5},{"emoteOnly",true}};
+        ChatEventObserver::emitState(*twitch,room);
+        room["data"]=QJsonObject{{"kind","chat-settings"},{"followersOnly",false}};
+        ChatEventObserver::emitState(*twitch,room);
+        ChatEventObserver::emitState(*twitch,streamTransition("twitch","room",true,"stream-id","known-title",{},now));
+        ChatEventObserver::emitState(*kick,streamTransition("kick","room",true,{},"foreign-title",{},now));
+        auto pin=envelope("twitch","room","message-pin",now);
+        pin["data"]=QJsonObject{{"messageId","removed-pin"},{"username","viewer"},{"text","hidden-pin"}};
+        ChatEventObserver::emitState(*twitch,pin);
+        // The delete seam remains active for shared state even when normal
+        // structured export is idle. A repeated stale pin must stay hidden.
+        twitch->disableMessage("removed-pin");
+        ChatEventObserver::emitState(*twitch,pin);
+        auto current=pin;current["data"]=QJsonObject{{"messageId","current-pin"},{"username","viewer"},{"text","current-text"}};
+        ChatEventObserver::emitState(*twitch,current);
+        QTcpSocket client;QByteArray wire;
+        client.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return client.state()==QAbstractSocket::ConnectedState;}));
+        client.write("GET /events?token="+token+"&channel=twitch%3Aroom HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+"\r\n\r\n");
+        CHECK(until([&]{wire+=client.readAll();return wire.contains("current-text");}));
+        CHECK(wire.contains("event: bridge-state"));
+        CHECK(wire.contains("state-invalidated"));
+        CHECK(wire.contains("known-title"));
+        CHECK(wire.contains("\"slow\":5")&&wire.contains("\"emoteOnly\":true")&&wire.contains("\"followersOnly\":false"));
+        CHECK(!wire.contains("hidden-pin")&&!wire.contains("foreign-title"));
+        // A late first observation reaches an already connected consumer.
+        wire.clear();
+        ChatEventObserver::emitState(*twitch,streamTransition("twitch","room",false,{},{},{},now+1));
+        CHECK(until([&]{wire+=client.readAll();return wire.contains("stream-offline");}));
+        CHECK(wire.contains("event: bridge-state"));
+        // Exercise the real provider success paths rather than relying only
+        // on synthetic state observations. An initial offline result is
+        // evidence; the constructor's default offline flag is not.
+        auto observedTwitch=std::make_shared<TwitchChannel>("room");
+        wire.clear();
+        observedTwitch->updateStreamStatus(std::nullopt,true);
+        CHECK(until([&]{wire+=client.readAll();return wire.contains("stream-offline");}));
+        CHECK(wire.contains("event: bridge-state"));
+        auto observedKick=std::make_shared<KickChannel>("room");
+        KickChannel::RoomModes modes; modes.subscribersMode=true;
+        modes.slowModeDuration=std::chrono::seconds(7);
+        observedKick->updateRoomModes(modes);
+        QTcpSocket kickClient;QByteArray kickWire;
+        kickClient.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return kickClient.state()==QAbstractSocket::ConnectedState;}));
+        kickClient.write("GET /events?token="+token+"&channel=kick%3Aroom HTTP/1.1\r\nHost: 127.0.0.1:"+
+            QByteArray::number(port)+"\r\n\r\n");
+        CHECK(until([&]{kickWire+=kickClient.readAll();return kickWire.contains("\"slow\":7");}));
+        CHECK(kickWire.contains("\"subsOnly\":true"));
+        CHECK(!kickWire.contains("foreign-title")); // previous owner not retained
+    }
+    if(argc==1)
+    {
+        // Reconstruct the actual bridge from the saved settings after the
+        // original instance and all intervening fixtures were destroyed.
+        ChatBridge restored(config.filePath("bridge.json"),handler);
+        auto response=[&](const QByteArray &target,QByteArray &wire){
+            QTcpSocket client;
+            client.connectToHost(QHostAddress::LocalHost,port);
+            if(!until([&]{return client.state()==QAbstractSocket::ConnectedState;}))return false;
+            client.write("GET "+target+" HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+
+                "\r\nOrigin: https://myrqyry.github.io\r\n\r\n");
+            return until([&]{wire+=client.readAll();return wire.contains("\r\n\r\n");});
+        };
+        QByteArray denied,accepted,foreign;
+        CHECK(response(revokedNamedPath,denied)&&denied.contains("403"));
+        CHECK(response(survivingNamedPath,accepted)&&accepted.contains("text/event-stream"));
+        CHECK(response(survivingNamedPath+"&channel=kick%3Aroom",foreign)&&foreign.contains("403"));
+    }
+    if(argc==1)
+    {
+        QFile permissionsFile(config.filePath("permission-bridge.json"));
+        CHECK(permissionsFile.open(QIODevice::WriteOnly));
+        permissionsFile.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room","twitch:read_only","kick:permission_probe_missing"}},
+            {"signals",true},{"stream",false},{"actions",true},{"send",true},
+            {"actionPermissions",QJsonObject{{"reconnect",QJsonArray{"kick:permission_probe_missing"}},
+                {"clear-overlay",QJsonArray{"twitch:room","twitch:unshared"}},{"send-message",QJsonArray{"kick:permission_probe_missing"}}}},
+            {"port",port},{"token",QString::fromLatin1(token)}}).toJson());
+        permissionsFile.close();
+        ChatBridge bridge(config.filePath("permission-bridge.json"),handler);
+        captured.events.clear();captured.results.clear();captured.resultIds.clear();captured.resultAccepted.clear();
+        auto request=[&](const char *id,const char *action,const char *platform,const char *room){
+            calldata_t cd;calldata_init(&cd);
+            calldata_set_string(&cd,"request_id",id);calldata_set_string(&cd,"action",action);
+            calldata_set_string(&cd,"platform",platform);calldata_set_string(&cd,"channel",room);
+            calldata_set_string(&cd,"text","not sent");
+            signal_handler_signal(handler,ActionSignal,&cd);calldata_free(&cd);
+        };
+        request("deny-clear","clear-overlay","kick","room");
+        request("deny-reconnect","reconnect","twitch","room");
+        request("deny-send","send-message","twitch","room");
+        request("deny-read-only","clear-overlay","twitch","read_only");
+        request("allow-clear","clear-overlay","twitch","room");
+        CHECK(until([&]{return captured.results.size()==5;}));
+        for(int i=0;i<4;++i)
+        {
+            CHECK(!captured.resultAccepted[i]);
+            CHECK(captured.results[i]=="action not permitted for channel");
+        }
+        CHECK(captured.resultAccepted[4]);
+        CHECK(captured.events.size()==1);
+        CHECK(captured.events.front()["platform"]=="twitch");
+        CHECK(captured.events.front()["data"].toObject()["kind"]=="overlay-clear");
+        // Permissions are checked before provider lookup, and allowed requests
+        // still require an actual connected channel. Never send in this fixture.
+        request("allowed-reconnect-offline","reconnect","kick","permission_probe_missing");
+        request("allowed-send-offline","send-message","kick","permission_probe_missing");
+        request("unshared-config-entry","clear-overlay","twitch","unshared");
+        CHECK(until([&]{return captured.results.size()==8;}));
+        CHECK(captured.results[5]=="channel not connected");
+        CHECK(captured.results[6]=="channel not connected");
+        CHECK(captured.results[7]=="action or channel not enabled");
+        auto readOnly=std::make_shared<Channel>("read_only",Channel::Type::Twitch);
+        auto m=std::make_shared<Message>();m->id="read-only-row";m->loginName="viewer";m->messageText="read-only-row";
+        m->timestamp=QDateTime::currentDateTime();
+        readOnly->addMessage(m,MessageContext::Original);
+        CHECK(until([&]{return captured.events.size()==2;}));
+        CHECK(captured.events.back()["id"]=="read-only-row");
+    }
+    if(argc==1)
+    {
+        // An explicit empty/malformed policy must not fall back to the
+        // legacy implicit allowlist, even with both switches enabled.
+        for(const auto &policy:QList<QJsonValue>{QJsonObject{},QJsonValue("invalid")})
+        {
+            QFile file(config.filePath("permission-empty.json"));
+            CHECK(file.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            file.write(QJsonDocument(QJsonObject{{"version",1},{"channels",QJsonArray{"twitch:room"}},
+                {"signals",true},{"actions",true},{"send",true},{"actionPermissions",policy},
+                {"token",QString::fromLatin1(token)}}).toJson());file.close();
+            ChatBridge bridge(config.filePath("permission-empty.json"),handler);
+            captured.results.clear();captured.resultAccepted.clear();
+            calldata_t cd;calldata_init(&cd);
+            calldata_set_string(&cd,"request_id","deny-empty");
+            calldata_set_string(&cd,"action","clear-overlay");
+            calldata_set_string(&cd,"platform","twitch");
+            calldata_set_string(&cd,"channel","room");
+            calldata_set_string(&cd,"text","");
+            signal_handler_signal(handler,ActionSignal,&cd);calldata_free(&cd);
+            CHECK(until([&]{return captured.results.size()==1;}));
+            CHECK(!captured.resultAccepted.front()&&captured.results.front()=="action not permitted for channel");
+        }
+    }
+    if(argc==1)
+    {
+        QFile privacyFile(config.filePath("privacy-bridge.json"));
+        CHECK(privacyFile.open(QIODevice::WriteOnly));
+        privacyFile.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room"}},
+            {"signals",true},{"stream",true},{"actions",true},{"replay",true},{"holdbackSeconds",1},
+            {"actionPermissions",QJsonObject{{"clear-overlay",QJsonArray{"twitch:room"}}}},
+            {"port",port},{"token",QString::fromLatin1(token)}}).toJson());
+        privacyFile.close();
+        ChatBridge bridge(config.filePath("privacy-bridge.json"),handler);
+        auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto add=[](Channel &channel,QString id){
+            auto m=std::make_shared<Message>();m->id=id;m->loginName="viewer";m->messageText=id;
+            m->timestamp=QDateTime::currentDateTime();channel.addMessage(m,MessageContext::Original);
+        };
+        QTcpSocket browser;QByteArray wire;
+        auto connectBrowser=[&](QByteArray cursor={}){
+            browser.connectToHost(QHostAddress::LocalHost,port);
+            if(!until([&]{return browser.state()==QAbstractSocket::ConnectedState;}))return false;
+            browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+
+                "\r\n"+(cursor.isEmpty()?QByteArray():"Last-Event-ID: "+cursor+"\r\n")+"\r\n");
+            return until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");});
+        };
+        CHECK(connectBrowser());
+        captured.events.clear();
+        add(*twitch,"pause-before");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("pause-before");}));
+        const auto pos=wire.lastIndexOf("id: ");CHECK(pos>=0);
+        const auto cursor=wire.mid(pos+4,wire.indexOf('\n',pos)-pos-4);
+        add(*twitch,"pause-held");QCoreApplication::processEvents();
+        add(*twitch,"pause-queued");
+        QWidget panelParent;
+        auto *panel=bridge.createPrivacyControls(&panelParent);
+        auto *rooms=panel->findChild<QComboBox *>("bridgePrivacyScope");
+        auto *pause=panel->findChild<QPushButton *>("bridgePrivacyPause");
+        auto *panic=panel->findChild<QPushButton *>("bridgeEmergencyClear");
+        CHECK(rooms&&pause&&panic);
+        rooms->setCurrentIndex(rooms->findData("twitch:room"));
+        pause->click();
+        CHECK(bridge.privacyPaused("twitch:room")&&!bridge.privacyPaused("kick:room"));
+        CHECK(pause->isChecked());
+        add(*twitch,"pause-during");
+        add(*kick,"pause-other");
+        twitch->disableMessage("pause-before");
+        auto pin=envelope("twitch","room","message-pin",QDateTime::currentMSecsSinceEpoch());
+        pin["data"]=QJsonObject{{"messageId","paused-pin"},{"username","viewer"},{"text","paused-pin-body"}};
+        ChatEventObserver::emitState(*twitch,pin);
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("message-delete")&&wire.contains("pause-other");}));
+        CHECK(!wire.contains("pause-held")&&!wire.contains("pause-queued")&&!wire.contains("pause-during")&&!wire.contains("paused-pin-body"));
+        auto removed=std::find_if(captured.events.begin(),captured.events.end(),[](const auto &event){
+            return event["type"]=="message-delete"&&event["data"].toObject()["messageId"]=="pause-before";
+        });
+        CHECK(removed!=captured.events.end()&&!removed->contains("message"));
+        if(const auto output=qEnvironmentVariable("C7_PRIVACY_FIXTURE_PATH");!output.isEmpty())
+        {
+            QFile fixture(output);
+            CHECK(fixture.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            fixture.write(QJsonDocument(*removed).toJson(QJsonDocument::Compact));
+        }
+        CHECK(twitch->findMessageByID(QStringLiteral("pause-during")));
+        browser.disconnectFromHost();CHECK(until([&]{return browser.state()==QAbstractSocket::UnconnectedState;}));
+        wire.clear();CHECK(connectBrowser(cursor));
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("bridge-gap");}));
+        CHECK(!wire.contains("paused-pin-body"));
+        pause->click();
+        CHECK(!bridge.privacyPaused("twitch:room"));
+        ChatEventObserver::emitState(*twitch,pin);
+        ChatEventObserver::emitStructured(*twitch,pin);
+        add(*twitch,"pause-resumed");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("pause-resumed");}));
+        CHECK(!wire.contains("paused-pin-body"));
+        auto action=[&](const char *id,const char *operation,const char *platform){
+            calldata_t cd;calldata_init(&cd);calldata_set_string(&cd,"request_id",id);
+            calldata_set_string(&cd,"action",operation);calldata_set_string(&cd,"platform",platform);
+            calldata_set_string(&cd,"channel","room");calldata_set_string(&cd,"text","");
+            signal_handler_signal(handler,ActionSignal,&cd);calldata_free(&cd);
+        };
+        captured.results.clear();captured.resultAccepted.clear();
+        action("deny-pause","pause-overlay","kick");
+        action("allow-pause","pause-overlay","twitch");
+        CHECK(until([&]{return captured.results.size()==2;}));
+        CHECK(!captured.resultAccepted[0]&&captured.resultAccepted[1]);
+        CHECK(bridge.privacyPaused("twitch:room")&&!bridge.privacyPaused("kick:room"));
+        rooms->setCurrentIndex(0);pause->click();
+        action("deny-resume-global","resume-overlay","twitch");
+        CHECK(until([&]{return captured.results.size()==3;}));
+        CHECK(!captured.resultAccepted[2]&&captured.results[2]=="global privacy pause active");
+        add(*kick,"panic-held");QCoreApplication::processEvents();
+        panic->click();
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("overlay-clear");}));
+        CHECK(bridge.privacyPaused("kick:room"));
+        pause->click();
+        CHECK(!bridge.privacyPaused("kick:room")&&bridge.privacyPaused("twitch:room"));
+        action("allow-resume","resume-overlay","twitch");
+        CHECK(until([&]{return captured.results.size()==4;}));
+        CHECK(captured.resultAccepted[3]&&!bridge.privacyPaused("twitch:room"));
+        add(*kick,"panic-resumed");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("panic-resumed");}));
+        CHECK(!wire.contains("panic-held"));
+    }
+    if(argc==1)
+    {
+        QFile filterFile(config.filePath("filter-bridge.json"));
+        CHECK(filterFile.open(QIODevice::WriteOnly));
+        filterFile.write(QJsonDocument(QJsonObject{{"version",1},
+            {"channels",QJsonArray{"twitch:room","kick:room"}},
+            {"signals",true},{"stream",true},{"replay",true},
+            {"excludedBots",QJsonArray{"Nightbot","kick:helper"}},
+            {"excludedPrefixes",QJsonArray{"!","?cmd"}},
+            {"port",port},{"token",QString::fromLatin1(token)}}).toJson());filterFile.close();
+        ChatBridge bridge(config.filePath("filter-bridge.json"),handler);
+        auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+        auto add=[](Channel &channel,QString id,QString user,QString text){
+            auto m=std::make_shared<Message>();m->id=id;m->loginName=user;m->messageText=text;
+            m->timestamp=QDateTime::currentDateTime();channel.addMessage(m,MessageContext::Original);
+        };
+        QTcpSocket browser;QByteArray wire;
+        browser.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
+        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+"\r\n\r\n");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");}));
+        captured.events.clear();
+        add(*twitch,"excluded-bot","NIGHTBOT","bot-body");
+        add(*kick,"excluded-kick-helper","helper","helper-body");
+        add(*twitch,"excluded-prefix","viewer","  !command");
+        add(*kick,"excluded-custom-prefix","viewer","?cmd test");
+        add(*twitch,"allowed-helper","helper","ordinary helper");
+        add(*twitch,"allowed-similar-name","nightbotfan","ordinary viewer");
+        add(*kick,"allowed-mid-prefix","viewer","hello !command");
+        twitch->disableMessage("excluded-bot");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("allowed-mid-prefix")&&wire.contains("message-delete");}));
+        CHECK(captured.events.size()==4);
+        CHECK(wire.contains("allowed-helper")&&wire.contains("allowed-similar-name"));
+        CHECK(!wire.contains("bot-body")&&!wire.contains("helper-body")&&!wire.contains("excluded-prefix")&&!wire.contains("excluded-custom-prefix"));
+        CHECK(twitch->findMessageByID(QStringLiteral("excluded-bot")));
+        CHECK(twitch->findMessageByID(QStringLiteral("excluded-prefix")));
+        // A direct structured ordinary-chat event cannot bypass the filter.
+        Message direct;direct.id="structured-excluded";direct.loginName="nightbot";
+        direct.messageText="structured-hidden-body";direct.timestamp=QDateTime::currentDateTime();
+        ChatEventObserver::emitStructured(*twitch,messageEvent("twitch","room",direct,{}));
+        // Genuine subscription/cheer events are not ordinary chat commands.
+        direct.id="structured-alert";direct.flags.set(MessageFlag::CheerMessage);direct.messageText="!alert";
+        ChatEventObserver::emitStructured(*twitch,messageEvent("twitch","room",direct,{}));
+        add(*kick,"allowed-case-sensitive","viewer","?CMD test");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("allowed-case-sensitive")&&wire.contains("structured-alert");}));
+        CHECK(!wire.contains("structured-hidden-body"));
+        const auto pos=wire.lastIndexOf("id: ");CHECK(pos>=0);
+        const auto cursor=wire.mid(pos+4,wire.indexOf('\n',pos)-pos-4);
+        browser.disconnectFromHost();
+        CHECK(until([&]{return browser.state()==QAbstractSocket::UnconnectedState;}));
+        add(*twitch,"replay-excluded","nightbot","hidden-reconnect-body");
+        add(*kick,"replay-allowed","viewer","ordinary reconnect chat");
+        QCoreApplication::processEvents();
+        browser.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
+        wire.clear();
+        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: 127.0.0.1:"+
+            QByteArray::number(port)+"\r\nLast-Event-ID: "+cursor+"\r\n\r\n");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("replay-allowed");}));
+        CHECK(wire.contains("event: bridge-replay")&&!wire.contains("hidden-reconnect-body")&&!wire.contains("replay-excluded"));
+    }
+    if(argc==1)
+    {
+        for(const bool enabled:{false,true})
+        {
+            QFile rewardFile(config.filePath("reward-privacy.json"));
+            CHECK(rewardFile.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            rewardFile.write(QJsonDocument(QJsonObject{{"version",1},
+                {"channels",QJsonArray{"twitch:room","kick:room"}},
+                {"signals",true},{"stream",true},{"rewardInput",enabled},
+                {"port",port},{"token",QString::fromLatin1(token)}}).toJson());rewardFile.close();
+            ChatBridge bridge(config.filePath("reward-privacy.json"),handler);
+            auto twitch=std::make_shared<Channel>("room",Channel::Type::Twitch);
+            auto kick=std::make_shared<Channel>("room",Channel::Type::Kick);
+            auto unshared=std::make_shared<Channel>("unshared",Channel::Type::Twitch);
+            CHECK(ChatEventObserver::allowsRewardInput(*twitch)==enabled);
+            CHECK(ChatEventObserver::allowsRewardInput(*kick)==enabled);
+            CHECK(!ChatEventObserver::allowsRewardInput(*unshared));
+            bridge.setPrivacyPaused("twitch:room",true);
+            CHECK(!ChatEventObserver::allowsRewardInput(*twitch));
+            bridge.setPrivacyPaused("twitch:room",false);
+            QTcpSocket browser;QByteArray wire;
+            browser.connectToHost(QHostAddress::LocalHost,port);
+            CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
+            browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+"\r\n\r\n");
+            CHECK(until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");}));
+            captured.events.clear();
+            const auto official=QJsonDocument::fromJson(R"({"id":"reward-privacy-twitch","broadcaster_user_id":"5","broadcaster_user_login":"room","user_id":"42","user_login":"viewer","reward":{"id":"reward","title":"Request","cost":100},"user_input":"Twitch-private-text"})").object();
+            const auto kickRaw=boost::json::parse(R"({"username":"viewer","redemption_id":"reward-privacy-kick","reward_title":"Request","user_input":"Kick-private-text"})");
+            // Deliberately request opt-in at the mapper even when the bridge
+            // is disabled, to exercise the independent final admission gate.
+            ChatEventObserver::emitStructured(*twitch,twitchEventSubRewardEvent(official,2000,true));
+            ChatEventObserver::emitStructured(*kick,kickEvent("room","42","RewardRedeemedEvent",BoostJsonObject(kickRaw.as_object()),2000,true));
+            auto bad=twitchEventSubRewardEvent(official,2000,true);bad["id"]="reward-privacy-invalid";
+            auto badData=bad["data"].toObject();badData["userInput"]="unsafe\ninput";bad["data"]=badData;
+            ChatEventObserver::emitStructured(*twitch,bad);
+            CHECK(until([&]{wire+=browser.readAll();return captured.events.size()==3&&wire.contains("reward-privacy-invalid");}));
+            CHECK(wire.contains("Twitch-private-text")==enabled);
+            CHECK(wire.contains("Kick-private-text")==enabled);
+            CHECK(captured.events[0]["data"].toObject().contains("userInput")==enabled);
+            CHECK(captured.events[1]["data"].toObject().contains("userInput")==enabled);
+            CHECK(!captured.events[2]["data"].toObject().contains("userInput"));
+        }
+        CHECK(!ChatEventObserver::allowsRewardInput(*std::make_shared<Channel>("room",Channel::Type::Twitch)));
+    }
+    if(argc==1)
+    {
+        QFile file(config.filePath("shared-chat-policy.json"));
+        CHECK(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(QJsonObject{{"version",1},{"channels",QJsonArray{"twitch:room"}},
+            {"signals",true},{"stream",false},{"token",QString::fromLatin1(token)}}).toJson());file.close();
+        ChatBridge bridge(config.filePath("shared-chat-policy.json"),handler);
+        auto channel=std::make_shared<Channel>("room",Channel::Type::Twitch);
+        captured.events.clear();
+        auto msg=std::make_shared<Message>();msg->id="foreign-row";msg->loginName="viewer";
+        msg->messageText="foreign-chat";msg->timestamp=QDateTime::currentDateTime();
+        msg->flags.set(MessageFlag::SharedMessage);
+        channel->addMessage(msg,MessageContext::Original);
+        auto local=std::make_shared<Message>();local->id="local-row";local->loginName="viewer";
+        local->messageText="local-chat";local->timestamp=QDateTime::currentDateTime();
+        channel->addMessage(local,MessageContext::Original);
+        CHECK(until([&]{return !captured.events.isEmpty()&&captured.events.back()["id"]=="local-row";}));
+        CHECK(captured.events.size()==1);
+        CHECK(!captured.events.front()["data"].toObject().contains("sharedChat"));
+        CHECK(channel->findMessageByID(QStringLiteral("foreign-row")));
+    }
+    if(argc==1)
+    {
+        QFile file(config.filePath("shared-chat-allowed.json"));
+        CHECK(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(QJsonObject{{"version",1},{"channels",QJsonArray{"twitch:room","twitch:guest"}},
+            {"sharedChatChannels",QJsonArray{"twitch:room","kick:room","twitch:unshared"}},
+            {"signals",true},{"stream",true},{"port",port},{"token",QString::fromLatin1(token)}}).toJson());file.close();
+        ChatBridge bridge(config.filePath("shared-chat-allowed.json"),handler);
+        auto receiving=std::make_shared<TwitchChannel>("room");
+        auto guest=std::make_shared<TwitchChannel>("guest");
+        CHECK(ChatEventObserver::allowsSharedChat(*receiving));
+        CHECK(!ChatEventObserver::allowsSharedChat(*guest));
+        QTcpSocket browser;QByteArray wire;
+        browser.connectToHost(QHostAddress::LocalHost,port);
+        CHECK(until([&]{return browser.state()==QAbstractSocket::ConnectedState;}));
+        browser.write("GET /events?token="+token+" HTTP/1.1\r\nHost: 127.0.0.1:"+QByteArray::number(port)+"\r\n\r\n");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("text/event-stream");}));
+        captured.events.clear();
+        auto parseLive=[](TwitchChannel &channel,const QByteArray &line){
+            std::unique_ptr<Communi::IrcMessage> irc(Communi::IrcMessage::fromData(line,nullptr));
+            IrcMessageHandler::parseMessageInto(irc.get(),channel,&channel);
+        };
+        parseLive(*receiving,"@id=foreign-live;user-id=42;display-name=Viewer;room-id=111;source-room-id=222;source-id=source-badge;badges=vip/1;source-badges=moderator/1 :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #room :attributed chat");
+        parseLive(*guest,"@id=foreign-denied;user-id=42;display-name=Viewer;room-id=333;source-room-id=222;source-id=source-badge :viewer!viewer@viewer.tmi.twitch.tv PRIVMSG #guest :denied chat");
+        parseLive(*receiving,"@id=foreign-notice;msg-id=sharedchatnotice;source-msg-id=resub;room-id=111;source-room-id=222;login=viewer;msg-param-cumulative-months=3 :tmi.twitch.tv USERNOTICE #room");
+        CHECK(until([&]{wire+=browser.readAll();return captured.events.size()>=2&&wire.contains("foreign-notice");}));
+        CHECK(captured.events.size()==2);
+        CHECK(wire.contains("foreign-live")&&!wire.contains("foreign-denied"));
+        const auto live=captured.events[0];const auto evidence=live["data"].toObject();
+        CHECK(live["id"]=="foreign-live"&&live["channelName"]=="room"&&live["channelId"]=="111");
+        CHECK(evidence["sharedChat"].toBool()&&evidence["sourceChannelId"]=="222");
+        CHECK(live["message"].toObject()["channelId"]=="111");
+        // A producer cannot inject an invalid source login or source/receiving equality.
+        auto invalid=live;invalid["id"]="invalid-attribution";
+        auto invalidData=evidence;invalidData["sourceChannelName"]="bad name";invalid["data"]=invalidData;
+        ChatEventObserver::emitStructured(*receiving,invalid);
+        invalid["id"]="invalid-same-room";invalidData=evidence;invalidData["sourceChannelId"]="111";invalid["data"]=invalidData;
+        ChatEventObserver::emitStructured(*receiving,invalid);
+        const auto roles=live["user"].toObject()["roles"].toArray();
+        CHECK(roles.contains("vip")&&!roles.contains("moderator"));
+        CHECK(captured.events[1]["data"].toObject()["sourceChannelId"]=="222");
+        CHECK(receiving->findMessageByID(QStringLiteral("foreign-live")));
+        CHECK(guest->findMessageByID(QStringLiteral("foreign-denied")));
+        receiving->disableMessage("foreign-live");
+        CHECK(until([&]{wire+=browser.readAll();return wire.contains("message-delete");}));
+        CHECK(captured.events.back()["data"].toObject()["messageId"]=="foreign-live");
+        CHECK(captured.events.size()==3&&!wire.contains("invalid-attribution")&&!wire.contains("invalid-same-room"));
     }
     signal_handler_destroy(handler);
     app.aboutToQuit();settings.disableSave();app.stop();
