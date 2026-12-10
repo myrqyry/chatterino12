@@ -92,7 +92,7 @@ public:
     }
     constexpr BoostJsonObject() = default;
 
-    // FIXME: add iterators
+    // Object iteration is not implemented by this wrapper.
 
     bool empty() const
     {

@@ -74,7 +74,7 @@ QString sendAnnouncementColor(const CommandContext &ctx,
             switch (error)
             {
                 case Error::UserMissingScope: {
-                    // TODO(pajlada): Phrase MISSING_REQUIRED_SCOPE
+                    // MISSING_REQUIRED_SCOPE currently uses the generic provider error; dedicated wording remains outstanding.
                     errorMessage +=
                         "Missing required scope. Re-login with your "
                         "account and try again.";

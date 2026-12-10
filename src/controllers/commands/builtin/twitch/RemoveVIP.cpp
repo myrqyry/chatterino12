@@ -64,7 +64,7 @@ QString removeVIP(const CommandContext &ctx)
                     switch (error)
                     {
                         case Error::UserMissingScope: {
-                            // TODO(pajlada): Phrase MISSING_REQUIRED_SCOPE
+                            // MISSING_REQUIRED_SCOPE currently uses the generic provider error; dedicated wording remains outstanding.
                             errorMessage += "Missing required scope. "
                                             "Re-login with your "
                                             "account and try again.";
@@ -72,7 +72,7 @@ QString removeVIP(const CommandContext &ctx)
                         break;
 
                         case Error::UserNotAuthorized: {
-                            // TODO(pajlada): Phrase MISSING_PERMISSION
+                            // MISSING_PERMISSION currently uses the generic provider error; dedicated wording remains outstanding.
                             errorMessage += "You don't have permission to "
                                             "perform that action.";
                         }

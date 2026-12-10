@@ -23,7 +23,7 @@ QString formatStartRaidError(HelixStartRaidError error, const QString &message)
     switch (error)
     {
         case Error::UserMissingScope: {
-            // TODO(pajlada): Phrase MISSING_REQUIRED_SCOPE
+            // MISSING_REQUIRED_SCOPE currently uses the generic provider error; dedicated wording remains outstanding.
             errorMessage += "Missing required scope. "
                             "Re-login with your "
                             "account and try again.";
@@ -73,7 +73,7 @@ QString formatCancelRaidError(HelixCancelRaidError error,
     switch (error)
     {
         case Error::UserMissingScope: {
-            // TODO(pajlada): Phrase MISSING_REQUIRED_SCOPE
+            // MISSING_REQUIRED_SCOPE currently uses the generic provider error; dedicated wording remains outstanding.
             errorMessage += "Missing required scope. "
                             "Re-login with your "
                             "account and try again.";
